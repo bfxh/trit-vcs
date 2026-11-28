@@ -297,6 +297,29 @@ impl Repo {
         remove_txn(self)
     }
 
+    /// 正常失败收口时，如果操作前的状态摘要仍然等于操作后的状态，说明 body
+    /// 没有落下任何被状态引用的东西；按本次事务的对象水位截掉它写的尾部。
+    /// 调用方还要保证 body 没追加日志事件：对象可能已被那条事件引用，不能删。
+    /// 状态已经变过的一律不动，避免把可能被半截状态引用的对象删掉。
+    pub(crate) fn reclaim_failed_objects_locked(
+        &mut self,
+        state_after: &str,
+        txn_id: Option<&str>,
+    ) -> Result<(), RepoError> {
+        let dir = txn_dir(self);
+        if !dir.is_dir() {
+            return Ok(());
+        }
+        let meta = read_meta(&dir)?;
+        if Some(meta.id.as_str()) != txn_id || meta.state_before != state_after {
+            return Ok(());
+        }
+        if let Some(objects) = meta.objects {
+            self.store.truncate_to(objects)?;
+        }
+        Ok(())
+    }
+
     /// 持锁恢复：没有 `op_begin` 的 txn 丢弃；有 `op_begin` 无 `op_result` 的
     /// 回滚快照并补一条 recovered 的 `op_result`；已有 `op_result` 的只清目录。
     pub(crate) fn recover_txn_locked(&mut self) -> Result<(), RepoError> {
@@ -379,5 +402,52 @@ impl Repo {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hash::Hash;
+    use serde_json::json;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp(name: &str) -> PathBuf {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("trit-{name}-{}-{stamp}", std::process::id()))
+    }
+
+    #[test]
+    fn failed_operation_without_state_change_reclaims_objects() {
+        let root = temp("failed-objects");
+        let mut repo = Repo::init(&root).unwrap();
+        let guard = repo.lock_state().unwrap();
+        let begin = repo
+            .begin_operation_locked("failed_object_write", json!({}), 1_000)
+            .unwrap();
+        let orphan = Hash::of(b"orphan-from-failed-op");
+        assert!(repo.store.put_chunk(b"orphan-from-failed-op").unwrap().1);
+        assert!(repo.store.has_chunk(&orphan));
+
+        let result = repo
+            .finish_operation_locked(
+                &begin,
+                "failed_object_write",
+                "failed",
+                json!({"error": "simulated"}),
+                1_001,
+            )
+            .unwrap();
+        assert_eq!(result.kind, "op_result");
+        assert!(!repo.store.has_chunk(&orphan));
+        assert!(repo.pending_txn().is_none());
+        drop(guard);
+        drop(repo);
+        let _ = fs::remove_dir_all(&root);
     }
 }

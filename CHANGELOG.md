@@ -28,6 +28,10 @@
   `InitStage` 的 `Drop` 清掉临时目录，下一次 `init` 也会清掉崩溃残留。目标已存在时仍按旧行为 `Repo::open`，不覆盖
   已有状态。新增 2 个库面回归：残留准备目录不进入仓库、重复 `init` 保留已有 marker；边界仍是单写者初始化，没有跨进程
   init 锁。
+- 正常失败操作对象回收：`finish_operation_locked` 在 `status=failed`、body 没有追加任何事件、且
+  `state_after == state_before` 时，按事务 meta 的对象库水位截掉本次 body 写入的 pack/index 尾部；状态变过或
+  body 已追加事件则不动，避免删除可能被半截状态或日志引用的对象。新增 1 个库面回归；边界是只回收“未改状态且未追加
+  事件”的失败，不做状态回滚。
 - 顶层 `trit-vcs verify` 接审计对账：改用 `Repo::open_for_audit` 打开，对象/提交检查后复用
   `audit::status`；`journal_missing`、`head_mismatch`、`journal_broken` 等 issue 以及
   `open_ops > 0` 的未收口操作都直接判 `verify_audit` 失败，`--json` 同时返回 verify 读数与 audit 报告。新增 5 个 CLI 回归，覆盖

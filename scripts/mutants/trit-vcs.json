@@ -4509,5 +4509,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 失败操作不回收未引用对象",
+  "file": "src/op.rs",
+  "old": "        if status == \"failed\" && no_body_events {",
+  "new": "        if false && status == \"failed\" && no_body_events {",
+  "filter": "repo::txn::tests::failed_operation_without_state_change_reclaims_objects",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
