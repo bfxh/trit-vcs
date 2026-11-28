@@ -22,8 +22,12 @@
   后崩溃，下一次写必须把对象库恢复到操作前水位。边界：只回收崩溃操作追加的尾部，不处理历史已索引但不可达的孤立对象。
 - 对象写入加 RAII 尾部租约：`put_chunk` 在追加 pack 前记水位，正常写完才 `commit`；索引追加失败、提前返回或
   可展开的 panic 由 `Drop` 把 pack/index 截回写前状态，不再留下“payload 已写但索引没写”的尾块。新增 1 个库面回归：
-  把 `index.jsonl` 换成目录制造追加失败，断言 pack 长度回到 0 且后续写仍成功。`SIGKILL`/断电不跑 `Drop`，仍由事务
+  把 `index.jsonl` 设为只读制造追加失败，断言 pack 长度回到 0 且后续写仍成功。`SIGKILL`/断电不跑 `Drop`，仍由事务
   快照里的持久水位兜底。
+- 原子初始化：`Repo::init` 先在 `.tritvcs.init` 里建好 `objects`，写完才原子改名为 `.tritvcs`；准备阶段失败由
+  `InitStage` 的 `Drop` 清掉临时目录，下一次 `init` 也会清掉崩溃残留。目标已存在时仍按旧行为 `Repo::open`，不覆盖
+  已有状态。新增 2 个库面回归：残留准备目录不进入仓库、重复 `init` 保留已有 marker；边界仍是单写者初始化，没有跨进程
+  init 锁。
 - 顶层 `trit-vcs verify` 接审计对账：改用 `Repo::open_for_audit` 打开，对象/提交检查后复用
   `audit::status`；`journal_missing`、`head_mismatch`、`journal_broken` 等 issue 以及
   `open_ops > 0` 的未收口操作都直接判 `verify_audit` 失败，`--json` 同时返回 verify 读数与 audit 报告。新增 5 个 CLI 回归，覆盖

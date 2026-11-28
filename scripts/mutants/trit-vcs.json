@@ -4499,5 +4499,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: init 不原子改名（留下准备目录）",
+  "file": "src/repo/init.rs",
+  "old": "        fs::rename(&self.path, target)?;",
+  "new": "        let _ = (&self.path, target);",
+  "filter": "repo::init::tests::init_ignores_a_stale_stage_and_publishes_a_complete_repo",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
