@@ -310,11 +310,11 @@ impl Repo {
         if !dir.is_dir() {
             return Ok(());
         }
-        let meta = read_meta(&dir)?;
-        if Some(meta.id.as_str()) != txn_id || meta.state_before != state_after {
+        let txn_meta = read_meta(&dir)?;
+        if Some(txn_meta.id.as_str()) != txn_id || txn_meta.state_before != state_after {
             return Ok(());
         }
-        if let Some(objects) = meta.objects {
+        if let Some(objects) = txn_meta.objects {
             self.store.truncate_to(objects)?;
         }
         Ok(())
