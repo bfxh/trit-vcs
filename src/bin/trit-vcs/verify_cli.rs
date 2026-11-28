@@ -17,7 +17,10 @@ pub(crate) fn verify_cmd(args: &[String]) -> ExitCode {
         Ok(repo) => repo,
         Err(err) => return fail_repo(&err, &root, "", args),
     };
-    let report = match repo.verify() {
+    // 这里先跑对象层，再单独跑 audit::status：两层失败要分别报出
+    // `verify_objects` / `verify_audit`，不能让库面默认的审计错误把日志缺页
+    // 的诊断吞成一条笼统的 `AuditFailed`。
+    let report = match repo.verify_objects() {
         Ok(report) => report,
         Err(err) => return fail_err(&err, &root, "", args),
     };

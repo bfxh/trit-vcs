@@ -43,6 +43,8 @@ pub enum RepoError {
     StateLocked(String),
     #[error("事务快照损坏：{0}")]
     TxnCorrupt(String),
+    #[error("审计对账失败：{0}")]
+    AuditFailed(String),
     #[error("暂存区是空的：先 `add`")]
     NothingStaged,
     #[error("未认领：{paths:?} 没有在效认领覆盖（默认拒绝；要放行加 --allow-unclaimed）")]
@@ -669,114 +671,15 @@ impl Repo {
         }
         Ok(None)
     }
-
-    /// 全仓体检：事件链 + 对象内容 + HEAD 可达性。
-    pub fn verify(&self) -> Result<VerifyReport, RepoError> {
-        let events = self.journal.events().len();
-        let checked = self.store.fsck().map_err(|bad| {
-            RepoError::BadHead(format!(
-                "对象库体检失败（{} 处）：{}",
-                bad.len(),
-                bad.join("；")
-            ))
-        })?;
-        let commits = self.log_all()?;
-        let mut witnessed = 0usize;
-        let mut claim_sets = 0usize;
-        let mut receipts = 0usize;
-        for (id, commit) in &commits {
-            if let Some(digest) = commit.claim_set {
-                claim_sets += 1;
-                let bytes = self.store.get_chunk(&digest)?;
-                let set = crate::claims::ClaimSet::decode(&bytes).map_err(|e| {
-                    RepoError::BadHead(format!("提交 {} 的 claim_set 不成立：{e}", id.short()))
-                })?;
-                let actual = set
-                    .id()
-                    .map_err(|e| RepoError::BadHead(format!("claim_set 编码失败：{e}")))?;
-                if actual != digest {
-                    return Err(RepoError::BadHead(format!(
-                        "提交 {} 的 claim_set 摘要对不上：记录 {digest}，实际 {actual}",
-                        id.short()
-                    )));
-                }
-            }
-            let Some(digest) = commit.witness else {
-                continue;
-            };
-            witnessed += 1;
-            let bytes = self.store.get_chunk(&digest)?;
-            let parsed = witness::verify(&bytes, commit.tree).map_err(|e| {
-                RepoError::BadHead(format!("提交 {} 的 witness 不成立：{e}", id.short()))
-            })?;
-            let base = match commit.parents.first() {
-                Some(parent) => Some(self.commit_at(parent)?.tree),
-                None => None,
-            };
-            parsed.check_base(base).map_err(|e| {
-                RepoError::BadHead(format!("提交 {} 的 witness 父树不成立：{e}", id.short()))
-            })?;
-            parsed.check_passed().map_err(|e| {
-                RepoError::BadHead(format!("提交 {} 的 witness 不可用：{e}", id.short()))
-            })?;
-        }
-        for event in self.journal.events() {
-            if event.kind != "accept" {
-                continue;
-            }
-            let Some(digest) = event
-                .payload
-                .get("receipt")
-                .and_then(|value| value.as_str())
-                .and_then(Hash::from_hex)
-            else {
-                return Err(RepoError::BadHead(format!(
-                    "第 {} 条 accept 事件缺 receipt 摘要",
-                    event.seq
-                )));
-            };
-            receipts += 1;
-            let bytes = self.store.get_chunk(&digest)?;
-            let receipt = crate::accept::AcceptReceipt::decode(&bytes).map_err(|e| {
-                RepoError::BadHead(format!("第 {} 条 accept 回执解不开：{e}", event.seq))
-            })?;
-            let actual = receipt
-                .id()
-                .map_err(|e| RepoError::BadHead(format!("accept 回执编码失败：{e}")))?;
-            if actual != digest {
-                return Err(RepoError::BadHead(format!(
-                    "第 {} 条 accept 回执摘要对不上：记录 {digest}，实际 {actual}",
-                    event.seq
-                )));
-            }
-        }
-        Ok(VerifyReport {
-            events,
-            objects: checked,
-            commits: commits.len(),
-            witnessed,
-            claim_sets,
-            receipts,
-            head: commits.first().map(|(id, _)| id.to_hex()),
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VerifyReport {
-    pub events: usize,
-    pub objects: usize,
-    pub commits: usize,
-    pub witnessed: usize,
-    pub claim_sets: usize,
-    pub receipts: usize,
-    pub head: Option<String>,
 }
 
 mod graph;
 mod init;
 mod state;
 mod txn;
+mod verify;
+
+pub use verify::VerifyReport;
 
 #[cfg(test)]
 mod tests;

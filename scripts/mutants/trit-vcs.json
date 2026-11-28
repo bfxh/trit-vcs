@@ -3722,7 +3722,7 @@
  },
  {
   "name": "vcs: verify 只体检第一父链（侧分支绕过体检）",
-  "file": "src/repo.rs",
+  "file": "src/repo/verify.rs",
   "old": "        let commits = self.log_all()?;",
   "new": "        let commits = self.log()?;",
   "filter": "all_parents_are_visited_and_returned_newest_first",
@@ -4516,6 +4516,16 @@
   "old": "        if status == \"failed\" && no_body_events {",
   "new": "        if false && status == \"failed\" && no_body_events {",
   "filter": "repo::txn::tests::failed_operation_without_state_change_reclaims_objects",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 库面 verify 把开放操作当绿",
+  "file": "src/repo/verify.rs",
+  "old": "        if audit.open_ops > 0 {",
+  "new": "        if false {",
+  "filter": "repo::tests::library_verify_reconciles_journal_and_open_ops",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"

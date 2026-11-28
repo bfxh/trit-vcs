@@ -752,3 +752,25 @@ fn orphan_txn_without_begin_is_discarded() {
     assert!(crate::audit::status(&reopened).unwrap().ok);
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn library_verify_reconciles_journal_and_open_ops() {
+    let root = temp("verify-audit-library");
+    let mut repo = Repo::init(&root).unwrap();
+    assert!(repo.verify().is_ok(), "空仓库的对象/日志都应能过");
+
+    repo.begin_operation("unclosed_probe", json!({}), 1_000)
+        .unwrap();
+    repo.clear_txn_locked().unwrap();
+    assert!(
+        repo.pending_txn().is_none(),
+        "先清掉事务快照，只留 op_begin 的开放操作"
+    );
+    let err = repo.verify().unwrap_err();
+    let text = err.to_string();
+    assert!(
+        text.contains("open_ops"),
+        "库面 verify 不能把开放操作只当提示：{text}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}

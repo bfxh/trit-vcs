@@ -96,7 +96,7 @@ Git / GitHub / in-toto / Sigstore 分别有其中一两项，但它们不在同�
 | 面 | 现在有什么 | 代码位置 |
 |---|---|---|
 | 事件链 | `Journal` 追加式 JSONL；校验 `seq`/`prev`/`hash`；坏链拒绝继续追加 | `src/journal.rs` |
-| 对象完整性 | `Repo::verify` 跑对象库 `fsck`，检查 HEAD 可达提交和 witness 绑定 | `src/repo.rs` |
+| 对象完整性 | `Repo::verify` 跑对象库 `fsck`，检查 HEAD 可达提交和 witness 绑定 | `src/repo/verify.rs` |
 | 提交语义 | 提交里带 `session`/`claims`/`evidence`/`tags`/`witness`/`intent` | `src/model.rs` |
 | 认领 | 中央仓账本、单写者锁、冲突点名、`add/release` 进哈希链 | `src/claims.rs` |
 | 证据 | in-toto Statement 形状绑定树摘要；可选 Ed25519 `attestation` sidecar 绑定提交/树/实际父树/原始见证/签者；`admit --signed` 验签，默认 `admit` 保持旧兼容 | `src/witness.rs` / `src/attestation.rs` |
@@ -111,7 +111,7 @@ Git / GitHub / in-toto / Sigstore 分别有其中一两项，但它们不在同�
 
 | 编号 | 缺口 | 现状事实 | 会导致什么 | 优先级 |
 |---|---|---|---|---|
-| G1 | 日志不能解释状态 | `Repo::verify` 仍只统计事件数、跑对象 fsck、体检 HEAD 可达的全父图；但顶层 `trit-vcs verify` 已改为 `open_for_audit` + 复用 `audit::status` 对账，`journal_missing`/`head_mismatch`/`journal_broken` 等直接判 `verify_audit`；`audit status` 本身也比对 journal 与 refs/HEAD/claims/policy/state_digest | 直接调用库面 `Repo::verify` 的代码仍可能只看到对象库绿；CLI 审计员不再需要记得另跑 `audit` | P0，**CLI 已关闭，库面仍需调用方显式对账** |
+| G1 | 日志不能解释状态 | 库面 `Repo::verify` 先跑对象/提交/证据体检，再复用 `audit::status` 对账；`journal_missing`/`head_mismatch`/`journal_broken`/开放操作/对账 issue 一律返回 `RepoError::AuditFailed`。顶层 `trit-vcs verify` 用 `open_for_audit` 打开，并分两层报 `verify_objects` / `verify_audit`；`audit status` 本身也比对 journal 与 refs/HEAD/claims/policy/state_digest | 默认库面调用不再出现“对象库绿、日志缺页”的假绿；只需要对象层体检时显式调 `Repo::verify_objects` | P0，**已关闭；`verify_objects` 是显式的低层逃生口** |
 | G2 | 链可截断、可换整条 | 仓内签名 Merkle 检查点、单事件 inclusion proof、检查点间 consistency proof、仓内文件锚与独立外锚 v1 已落；独立外锚只认调用方钉住的仓外公钥，但公钥渠道/私钥保管仍须独立 | 保留较新锚时可发现其后的删尾；旧到新换链会被一致性证明拒绝；仓库、锚副本和信任表被同一管理域整体改写仍可能验不出 | P0，**机制关闭，部署信任根未关闭** |
 | G3 | 身份不可验证 | `session` 是自由字符串；提交已有可选 Ed25519 `signature` sidecar；`claims add/release --sign-key` 已有 `claim_signature` sidecar 并核完整 `ClaimSpec`/操作/状态/授权；`key rotate` 要求旧/新钥双签；`checkpoint` 由 auditor/release 钥签名；witness 已有可选 `attestation` sidecar 并核提交/树/父树/信任/签名 | 提交、已签认领变更、检查点与已签 witness 是谁做的可验证；轮换有双钥同意；未签操作和证据仍可能被自称的主体替换 | P0，**部分关闭** |
 | G4 | 操作覆盖不全 | 状态变更已走 `op_begin/op_result`（`stage`/`commit`/`ref`/`adopt`/`claim_*`/`policy`/`key`/`sign_commit`/`merge`/`checkpoint`），提交门拒绝落 `gate`，策略变更落 `policy`，合并落 `merge`，成功/失败鉴权落 `trit-auth-v2`（服务端 actor + 独立 request id + TCP 对端 IP `source`），成功 publish/pull 落 `trit-sync-v1`（op id + HTTP request id + side/stage），publish 业务/请求形状拒绝、服务端 pull 拒绝、本地 pull 业务拒绝落 `deny`（HTTP 入口带 `source`，并核前置放行鉴权的 request id/source/actor），信任表 add/revoke/rotate 落 `key`，提交与认领变更签名分别落 `signature`/`claim_signature`，`git-import`/`git-export` 落 `git_bridge`（成功/失败、merge 数、标签数、map digest），`publish` 的非快进改写与 `pull --force` 成功应用后落 `force`（绑定 op_id/previous/reason，并核对应同步事件），`checkout --force` 放行并覆盖未提交改动落 `checkout`（绑定目标提交/前缀/脏集合摘要/前后状态） | 仓库状态变更与 Git 桥动作已可按操作/请求关联；`checkout`/`sparse` 只改工作树、不在 `state_digest`，普通检出仍不作状态路径；actor 仍是部署配置；两本 journal 没有互链或共同锚，来源地址为 TCP 对端 IP（旧事件可缺，反代后是代理地址；带 `source` 的 `deny` 已和前置放行鉴权对账），跨仓仍无原子事务 | P0，**部分关闭** |
@@ -127,8 +127,8 @@ Git / GitHub / in-toto / Sigstore 分别有其中一两项，但它们不在同�
 ### 2.3 最刺眼的三个具体事实（以及现在的边界）
 
 1. **删掉 `.tritvcs/journal.jsonl`，库面 `Repo::verify` 仍可能报绿。**
-   它验的是对象库和 HEAD 可达提交，不是“日志是否完整记录了这些状态变化”。
-   **现在**：顶层 `trit-vcs verify` 已复用 `audit status` 的 `journal_missing` / `head_mismatch` / `journal_broken` 判据并退出非零；直接调库的代码仍需自己再跑 `audit`，CLI 审计员不再需要记得多跑一条命令。
+   它原来验的是对象库和 HEAD 可达提交，不是“日志是否完整记录了这些状态变化”。
+   **现在**：库面 `Repo::verify` 默认先体检对象/提交/证据，再复用 `audit status` 的 `journal_missing` / `head_mismatch` / `journal_broken` / 开放操作 / 对账 issue，任一不过返回 `RepoError::AuditFailed`；顶层 `trit-vcs verify` 仍分两层报 `verify_objects` / `verify_audit`。需要只查对象层时显式调 `Repo::verify_objects`，不再有隐式假绿。
 
 2. **`set_ref` 先 `fs::write` 再 `journal.append`。**
    两次系统调用之间崩溃，ref 已经动了，账上却没有这一笔。审计日志不是写前日志（WAL）。
