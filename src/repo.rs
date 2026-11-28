@@ -177,18 +177,6 @@ impl Repo {
         root.join(DIR)
     }
 
-    pub fn init(root: impl Into<PathBuf>) -> Result<Self, RepoError> {
-        let root = root.into();
-        fs::create_dir_all(Self::dir(&root))?;
-        let store = Store::open(Self::dir(&root))?;
-        let journal = Journal::open(Self::dir(&root).join("journal.jsonl"))?;
-        Ok(Self {
-            root,
-            store,
-            journal,
-        })
-    }
-
     pub fn open(root: impl Into<PathBuf>) -> Result<Self, RepoError> {
         let root = root.into();
         if !Self::dir(&root).is_dir() {
@@ -786,6 +774,7 @@ pub struct VerifyReport {
 }
 
 mod graph;
+mod init;
 mod state;
 mod txn;
 
