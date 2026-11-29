@@ -4532,9 +4532,9 @@
  },
  {
   "name": "vcs: 交接包不要求 witness 部件",
-  "file": "src/handoff.rs",
-  "old": "    if let Some(digest) = commit.witness {\n        let component = find_named(&manifest, \"witness\")?;",
-  "new": "    if let Some(digest) = None::<Hash> {\n        let component = find_named(&manifest, \"witness\")?;",
+  "file": "src/handoff/evidence.rs",
+  "old": "    let witness_bytes = match commit.witness {",
+  "new": "    let witness_bytes = match None::<Hash> {",
   "filter": "handoff_carries_and_verifies_commit_witness",
   "pkg": "trit-vcs",
   "runner": "cargo",
@@ -4556,6 +4556,26 @@
   "old": "        if receipt.tree != commit.tree || receipt.base != expected_base {",
   "new": "        if false {",
   "filter": "handoff_carries_matching_accept_receipts",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 交接包不携带 attestation",
+  "file": "src/handoff/evidence.rs",
+  "old": "        if event.kind != EVENT_KIND {\n            continue;\n        }",
+  "new": "        if true {\n            continue;\n        }",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 交接包不校验 attestation 签名",
+  "file": "src/handoff/evidence.rs",
+  "old": "    attestation\n        .verify(\n            public,\n            commit_id,\n            commit,\n            parent_tree_ids.first().copied(),\n            &witness_bytes,\n        )\n        .map_err(|err| HandoffError::Commit(format!(\"attestation 不成立: {err}\")))?;",
+  "new": "    let _ = (public, commit_id, commit, &witness_bytes);",
+  "filter": "handoff_carries_and_verifies_attestation",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
