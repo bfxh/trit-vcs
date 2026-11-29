@@ -25,6 +25,7 @@ mod force_event;
 mod key_event;
 mod ops;
 mod policy_event;
+mod receipt_event;
 mod signature_event;
 mod sync_event;
 #[derive(Clone, Debug, Serialize)]
@@ -423,46 +424,7 @@ pub fn status(repo: &Repo) -> Result<AuditReport, AuditError> {
             "deny" => deny_event::check_deny(events, index, event, &mut issues, &mut warnings),
             "force" => force_event::check_force(events, event, &mut issues),
             "checkout" => checkout_event::check_checkout(repo, event, &mut issues),
-            "accept" => {
-                let Some(receipt) = parse_hash(event.payload.get("receipt")) else {
-                    push_issue(
-                        &mut issues,
-                        "bad_event_payload",
-                        format!("第 {} 条 accept 事件缺 receipt", event.seq),
-                    );
-                    continue;
-                };
-                match repo.store().get_chunk(&receipt) {
-                    Ok(bytes) => match crate::accept::AcceptReceipt::decode(&bytes) {
-                        Ok(parsed) => match parsed.id() {
-                            Ok(actual) if actual == receipt => {}
-                            Ok(actual) => push_issue(
-                                &mut issues,
-                                "receipt_mismatch",
-                                format!(
-                                    "第 {} 条 accept 回执记录 {receipt}，实际 {actual}",
-                                    event.seq
-                                ),
-                            ),
-                            Err(err) => push_issue(
-                                &mut issues,
-                                "receipt_bad",
-                                format!("第 {} 条 accept 回执编码失败：{err}", event.seq),
-                            ),
-                        },
-                        Err(err) => push_issue(
-                            &mut issues,
-                            "receipt_bad",
-                            format!("第 {} 条 accept 回执解不开：{err}", event.seq),
-                        ),
-                    },
-                    Err(err) => push_issue(
-                        &mut issues,
-                        "receipt_missing",
-                        format!("第 {} 条 accept 回执对象缺失：{err}", event.seq),
-                    ),
-                }
-            }
+            "accept" => receipt_event::check(repo, event, &mut issues),
             _ => {}
         }
     }

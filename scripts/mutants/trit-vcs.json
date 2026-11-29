@@ -4593,8 +4593,8 @@
  {
   "name": "vcs: 交接包不校验 accept 回执签名",
   "file": "src/handoff/receipts.rs",
-  "old": "        receipt.verify_signature(public).map_err(|err| {\n            HandoffError::Commit(format!(\"{} 回执签名不成立: {err}\", component.name))\n        })?;",
-  "new": "        let _ = public;",
+  "old": "        receipt.verify_with_trust(entry).map_err(|err| {\n            HandoffError::Commit(format!(\"{} 回执签名不成立: {err}\", component.name))\n        })?;",
+  "new": "        let _ = entry;",
   "filter": "handoff_carries_and_verifies_signed_accept_receipt",
   "pkg": "trit-vcs",
   "runner": "cargo",
@@ -4625,6 +4625,36 @@
   "file": "src/accept.rs",
   "old": "            signed_at_ms: signature.signed_at_ms,",
   "new": "            signed_at_ms: 0,",
+  "filter": "handoff_carries_and_verifies_signed_accept_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 交接包忽略 accept 外部钉住公钥",
+  "file": "src/handoff/receipts.rs",
+  "old": "        if let Some(trusted) = accept_key {",
+  "new": "        if let Some(trusted) = None::<&str> {",
+  "filter": "handoff_carries_and_verifies_signed_accept_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 提供 --accept-key 时仍接受未签名回执",
+  "file": "src/handoff/receipts.rs",
+  "old": "            if accept_key.is_some() {\n                return Err(HandoffError::Manifest(format!(\n                    \"{} 在提供 --accept-key 时必须带签名\",\n                    component.name\n                )));\n            }",
+  "new": "            if false {\n                return Err(HandoffError::Manifest(format!(\n                    \"{} 在提供 --accept-key 时必须带签名\",\n                    component.name\n                )));\n            }",
+  "filter": "handoff_carries_matching_accept_receipts",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: audit 不验 accept 回执签名",
+  "file": "src/audit/receipt_event.rs",
+  "old": "                if let Some(signature) = parsed.signature.as_ref() {",
+  "new": "                if let Some(signature) = None::<&crate::accept::AcceptSignature> {",
   "filter": "handoff_carries_and_verifies_signed_accept_receipt",
   "pkg": "trit-vcs",
   "runner": "cargo",

@@ -153,6 +153,11 @@ fn handoff_carries_matching_accept_receipts() {
         "交接包必须携带与目标树匹配的 accept 回执"
     );
     assert_eq!(handoff::verify(&out, None).unwrap().commit, commit);
+    let pinned = KeyFile::generate().unwrap();
+    assert!(
+        handoff::verify_with_pinned_keys(&out, None, None, Some(&pinned.public)).is_err(),
+        "提供 --accept-key 时，未签名回执必须判红"
+    );
 
     // 包内字节与清单哈希都自洽，只把回执绑定的父树改错：语义复核必须判红。
     let mut manifest: Manifest =
@@ -243,6 +248,58 @@ fn handoff_carries_and_verifies_signed_accept_receipt() {
 
     handoff::build(&repo, &commit, &out).unwrap();
     assert_eq!(handoff::verify(&out, None).unwrap().commit, commit);
+    assert!(
+        handoff::verify_with_pinned_keys(&out, None, None, Some(&key.public)).is_ok(),
+        "钉住回执公钥后必须能验包"
+    );
+    let wrong = KeyFile::generate().unwrap();
+    assert!(
+        handoff::verify_with_pinned_keys(&out, None, None, Some(&wrong.public)).is_err(),
+        "钉错回执公钥必须判红"
+    );
+    let cli = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--accept-key",
+            &key.public,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cli.stderr)
+    );
+    let cli_wrong = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--accept-key",
+            &wrong.public,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_wrong.status.success(),
+        "钉错回执公钥时 CLI 必须判红：{}",
+        String::from_utf8_lossy(&cli_wrong.stderr)
+    );
+
+    // 绕过 CLI 直接写一条坏签名回执：审计必须自己验签并判红。
+    let mut bad = receipt.clone();
+    bad.signature.as_mut().unwrap().signature = "00".repeat(64);
+    repo.record_accept(&bad).unwrap();
+    let audit = trit_vcs::audit::status(&repo).unwrap();
+    assert!(!audit.ok, "坏签名回执不能审计为绿");
+    assert!(
+        audit
+            .issues
+            .iter()
+            .any(|issue| issue.kind == "receipt_signature_bad"),
+        "审计必须报 receipt_signature_bad：{:?}",
+        audit.issues
+    );
 
     let mut manifest: Manifest =
         serde_json::from_slice(&fs::read(out.join("manifest.json")).unwrap()).unwrap();

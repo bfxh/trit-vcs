@@ -1,0 +1,37 @@
+//! `handoff` 的离线复核入口：目录包与单文件包共用一套判据。
+
+use std::path::Path;
+
+use crate::handoff_bundle;
+use crate::repo::Repo;
+
+use super::{HandoffError, PackageFiles, VerifyReport, verify_files};
+
+/// 复核：包内自洽 + （可选）对象库引用都在。
+pub fn verify(package: &Path, repo: Option<&Repo>) -> Result<VerifyReport, HandoffError> {
+    verify_with_pinned_keys(package, repo, None, None)
+}
+
+/// 同 `verify`，但可用调用方钉住的 Ed25519 公钥（hex）验 attestation。
+pub fn verify_with_attestation_key(
+    package: &Path,
+    repo: Option<&Repo>,
+    attestation_key: Option<&str>,
+) -> Result<VerifyReport, HandoffError> {
+    verify_with_pinned_keys(package, repo, attestation_key, None)
+}
+
+/// 同 `verify`，attestation 与 accept 回执都可各自用仓外公钥钉住。
+pub fn verify_with_pinned_keys(
+    package: &Path,
+    repo: Option<&Repo>,
+    attestation_key: Option<&str>,
+    accept_key: Option<&str>,
+) -> Result<VerifyReport, HandoffError> {
+    let files = if package.is_dir() {
+        PackageFiles::Dir(package.to_path_buf())
+    } else {
+        PackageFiles::Bundle(handoff_bundle::read_file(package)?)
+    };
+    verify_files(&files, repo, attestation_key, accept_key)
+}
