@@ -4659,5 +4659,55 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: handoff 忽略外部信任表",
+  "file": "src/handoff/evidence.rs",
+  "old": "    let trust = external_trust.or(keys.as_ref()).ok_or_else(|| {",
+  "new": "    let trust = None.or(keys.as_ref()).ok_or_else(|| {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 外部信任表不优先于包内 keys",
+  "file": "src/handoff/evidence.rs",
+  "old": "    let public = if let Some(trust) = external_trust {",
+  "new": "    let public = if let Some(trust) = keys.as_ref() {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 外部信任表下接受未签名回执",
+  "file": "src/handoff/receipts.rs",
+  "old": "            if accept_key.is_some() || external_trust.is_some() {",
+  "new": "            if accept_key.is_some() {",
+  "filter": "handoff_carries_matching_accept_receipts",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 交接包回执签名忽略外部信任表",
+  "file": "src/handoff/receipts.rs",
+  "old": "        if let Some(trust) = external_trust {",
+  "new": "        if let Some(trust) = None::<&crate::keys::TrustStore> {",
+  "filter": "handoff_carries_and_verifies_signed_accept_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: --trust-file 允许与 pin 同时使用",
+  "file": "src/bin/trit-vcs/handoff_cli.rs",
+  "old": "        if attestation_key.is_some() || accept_key.is_some() {",
+  "new": "        if false {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]

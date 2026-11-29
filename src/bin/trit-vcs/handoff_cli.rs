@@ -2,10 +2,12 @@
 //!
 //! 包是派生物：不手改、不合并；要更新就重新 `handoff`。`--bundle` 出单文件，`verify` 自动识别两种形态。
 
+use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
 use trit_vcs::handoff::{self, HandoffError};
+use trit_vcs::keys::TrustStore;
 use trit_vcs::repo::Repo;
 
 use super::{flag, has, positionals, repo_path};
@@ -44,7 +46,15 @@ pub(crate) fn handoff_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
 }
 
 pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
-    let ids = positionals(args, &["--repo", "--attestation-key", "--accept-key"]);
+    let ids = positionals(
+        args,
+        &[
+            "--repo",
+            "--attestation-key",
+            "--accept-key",
+            "--trust-file",
+        ],
+    );
     let Some(package) = ids.first() else {
         return Err(HandoffError::Usage(
             "handoff-verify 需要 <包目录|FILE.tvhp>".to_string(),
@@ -56,12 +66,31 @@ pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
     };
     let attestation_key = flag(args, "--attestation-key");
     let accept_key = flag(args, "--accept-key");
-    let report = handoff::verify_with_pinned_keys(
-        Path::new(package),
-        repo.as_ref(),
-        attestation_key,
-        accept_key,
-    )?;
+    let trust = if let Some(path) = flag(args, "--trust-file") {
+        if attestation_key.is_some() || accept_key.is_some() {
+            return Err(HandoffError::Usage(
+                "--trust-file 不能同时搭配 --attestation-key / --accept-key".to_string(),
+            ));
+        }
+        let bytes = fs::read(path)
+            .map_err(|err| HandoffError::Usage(format!("读不了 --trust-file {path}: {err}")))?;
+        Some(
+            serde_json::from_slice::<TrustStore>(&bytes)
+                .map_err(|err| HandoffError::Usage(format!("--trust-file {path}: {err}")))?,
+        )
+    } else {
+        None
+    };
+    let report = if let Some(trust) = trust.as_ref() {
+        handoff::verify_with_trust_store(Path::new(package), repo.as_ref(), trust)?
+    } else {
+        handoff::verify_with_pinned_keys(
+            Path::new(package),
+            repo.as_ref(),
+            attestation_key,
+            accept_key,
+        )?
+    };
     println!(
         "OK 交接包 {}：commit {}，{} 个部件，{} 个被引用对象，包 id {}",
         package,

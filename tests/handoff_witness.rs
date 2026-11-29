@@ -156,7 +156,11 @@ fn handoff_carries_matching_accept_receipts() {
     let pinned = KeyFile::generate().unwrap();
     assert!(
         handoff::verify_with_pinned_keys(&out, None, None, Some(&pinned.public)).is_err(),
-        "提供 --accept-key 时，未签名回执必须判红"
+        "提供 --accept-key 时，未签名回执必判红"
+    );
+    assert!(
+        handoff::verify_with_trust_store(&out, None, &TrustStore::default()).is_err(),
+        "提供外部信任表时，未签名回执也必须判红"
     );
 
     // 包内字节与清单哈希都自洽，只把回执绑定的父树改错：语义复核必须判红。
@@ -284,6 +288,31 @@ fn handoff_carries_and_verifies_signed_accept_receipt() {
         !cli_wrong.status.success(),
         "钉错回执公钥时 CLI 必须判红：{}",
         String::from_utf8_lossy(&cli_wrong.stderr)
+    );
+    assert!(
+        handoff::verify_with_trust_store(&out, None, &keys).is_ok(),
+        "用外部信任表必须能验带签名回执"
+    );
+    let mut revoked = keys.clone();
+    revoked.keys.get_mut(&key.key_id).unwrap().revoked_at_ms = Some(1_999);
+    assert!(
+        handoff::verify_with_trust_store(&out, None, &revoked).is_err(),
+        "外部信任表里签名时已吊销必须判红"
+    );
+    let trust_file = root.join(".tritvcs").join("keys.json");
+    let cli_trust = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--trust-file",
+            trust_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli_trust.status.success(),
+        "CLI 外部信任表必须能验签名回执：{}",
+        String::from_utf8_lossy(&cli_trust.stderr)
     );
 
     // 绕过 CLI 直接写一条坏签名回执：审计必须自己验签并判红。
@@ -418,6 +447,47 @@ fn handoff_carries_and_verifies_attestation() {
         handoff::verify_with_attestation_key(&out, None, Some(&wrong.public)).is_err(),
         "钉错公钥必须判红"
     );
+    assert!(
+        handoff::verify_with_trust_store(&out, None, &keys).is_ok(),
+        "外部信任表必须能验 attestation"
+    );
+    let mut revoked = keys.clone();
+    revoked.keys.get_mut(&key.key_id).unwrap().revoked_at_ms = Some(1_999);
+    assert!(
+        handoff::verify_with_trust_store(&out, None, &revoked).is_err(),
+        "外部信任表里签名时已吊销必须判红"
+    );
+    let trust_file = root.join(".tritvcs").join("keys.json");
+    let cli_trust = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--trust-file",
+            trust_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli_trust.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cli_trust.stderr)
+    );
+    let cli_both = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--trust-file",
+            trust_file.to_str().unwrap(),
+            "--attestation-key",
+            &key.public,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_both.status.success(),
+        "--trust-file 与 --attestation-key 必须互斥：{}",
+        String::from_utf8_lossy(&cli_both.stderr)
+    );
     let cli = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([
             "handoff-verify",
@@ -460,6 +530,10 @@ fn handoff_carries_and_verifies_attestation() {
     assert!(
         handoff::verify(&out, None).is_err(),
         "带 attestation 却缺 keys 部件必须判红"
+    );
+    assert!(
+        handoff::verify_with_trust_store(&out, None, &keys).is_ok(),
+        "外部信任表不能依赖包内 keys 部件"
     );
 
     let mut tampered = manifest;

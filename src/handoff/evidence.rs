@@ -2,7 +2,7 @@
 
 use crate::attestation::{Attestation, EVENT_KIND};
 use crate::hash::Hash;
-use crate::keys::{TrustStore, public_key_id};
+use crate::keys::{TrustEntry, TrustStore, public_key_id};
 use crate::model::Commit;
 use crate::repo::Repo;
 use crate::signing::public_key_bytes;
@@ -87,6 +87,59 @@ pub(super) fn package_keys(
     }
 }
 
+fn official_package_entry<'a>(
+    trust: &'a TrustStore,
+    attestation: &Attestation,
+) -> Result<&'a TrustEntry, HandoffError> {
+    trust.keys.get(&attestation.key_id).ok_or_else(|| {
+        HandoffError::Manifest(format!(
+            "attestation key {} 不在包内信任表",
+            attestation.key_id
+        ))
+    })
+}
+
+fn verified_public<'a>(
+    entry: &'a TrustEntry,
+    attestation: &Attestation,
+    source: &str,
+) -> Result<&'a str, HandoffError> {
+    let public = entry.public_key.as_deref().ok_or_else(|| {
+        HandoffError::Manifest(format!(
+            "{}：attestation key {} 没有公钥",
+            source, attestation.key_id
+        ))
+    })?;
+    if public_key_id(&public_key_bytes(public)?) != attestation.key_id {
+        return Err(HandoffError::Manifest(format!(
+            "{}：attestation key_id {} 与公钥指纹不符",
+            source, attestation.key_id
+        )));
+    }
+    if attestation.signed_at_ms < entry.added_at_ms {
+        return Err(HandoffError::Manifest(format!(
+            "{}：attestation 签名时间早于 key {} 加入",
+            source, attestation.key_id
+        )));
+    }
+    if entry
+        .revoked_at_ms
+        .is_some_and(|at| attestation.signed_at_ms > at)
+    {
+        return Err(HandoffError::Manifest(format!(
+            "{}：attestation 签名时 key {} 已吊销",
+            source, attestation.key_id
+        )));
+    }
+    if !matches!(entry.role.as_str(), "author" | "auditor" | "release") {
+        return Err(HandoffError::Manifest(format!(
+            "{}：attestation key {} 的角色不能签见证",
+            source, attestation.key_id
+        )));
+    }
+    Ok(public)
+}
+
 pub(super) fn verify(
     files: &PackageFiles,
     manifest: &Manifest,
@@ -94,6 +147,7 @@ pub(super) fn verify(
     commit: &Commit,
     parent_tree_ids: &[Hash],
     attestation_key: Option<&str>,
+    external_trust: Option<&TrustStore>,
 ) -> Result<(), HandoffError> {
     let keys = package_keys(files, manifest)?;
 
@@ -154,10 +208,18 @@ pub(super) fn verify(
             component.name
         )));
     }
-    let keys = keys.as_ref().ok_or_else(|| {
-        HandoffError::Manifest("带 attestation 的包缺 keys.json 部件".to_string())
+    let trust = external_trust.or(keys.as_ref()).ok_or_else(|| {
+        HandoffError::Manifest("带 attestation 的包缺 keys.json 且未提供外部信任表".to_string())
     })?;
-    let public = if let Some(trusted) = attestation_key {
+    let public = if let Some(trust) = external_trust {
+        let entry = trust.keys.get(&attestation.key_id).ok_or_else(|| {
+            HandoffError::Manifest(format!(
+                "attestation key {} 不在外部信任表",
+                attestation.key_id
+            ))
+        })?;
+        verified_public(entry, &attestation, "外部信任表")?
+    } else if let Some(trusted) = attestation_key {
         let bytes = public_key_bytes(trusted)?;
         if public_key_id(&bytes) != attestation.key_id {
             return Err(HandoffError::Manifest(format!(
@@ -167,43 +229,8 @@ pub(super) fn verify(
         }
         trusted
     } else {
-        let entry = keys.keys.get(&attestation.key_id).ok_or_else(|| {
-            HandoffError::Manifest(format!(
-                "attestation key {} 不在包内信任表",
-                attestation.key_id
-            ))
-        })?;
-        let public = entry.public_key.as_deref().ok_or_else(|| {
-            HandoffError::Manifest(format!("attestation key {} 没有公钥", attestation.key_id))
-        })?;
-        if public_key_id(&public_key_bytes(public)?) != attestation.key_id {
-            return Err(HandoffError::Manifest(format!(
-                "attestation key_id {} 与公钥指纹不符",
-                attestation.key_id
-            )));
-        }
-        if attestation.signed_at_ms < entry.added_at_ms {
-            return Err(HandoffError::Manifest(format!(
-                "attestation 签名时间早于 key {} 加入信任表",
-                attestation.key_id
-            )));
-        }
-        if entry
-            .revoked_at_ms
-            .is_some_and(|at| attestation.signed_at_ms > at)
-        {
-            return Err(HandoffError::Manifest(format!(
-                "attestation 签名时 key {} 已吊销",
-                attestation.key_id
-            )));
-        }
-        if !matches!(entry.role.as_str(), "author" | "auditor" | "release") {
-            return Err(HandoffError::Manifest(format!(
-                "attestation key {} 的角色不能签见证",
-                attestation.key_id
-            )));
-        }
-        public
+        let entry = official_package_entry(trust, &attestation)?;
+        verified_public(entry, &attestation, "包内信任表")?
     };
     attestation
         .verify(
