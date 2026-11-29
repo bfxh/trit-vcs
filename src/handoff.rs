@@ -27,7 +27,8 @@ mod receipts;
 mod verify;
 
 pub use verify::{
-    verify, verify_with_attestation_key, verify_with_pinned_keys, verify_with_trust_store,
+    verify, verify_with_attestation_key, verify_with_pinned_keys, verify_with_required_evidence,
+    verify_with_trust_store,
 };
 
 const SCHEMA: u32 = 1;
@@ -603,6 +604,7 @@ fn verify_files(
     attestation_key: Option<&str>,
     accept_key: Option<&str>,
     external_trust: Option<&crate::keys::TrustStore>,
+    require_evidence: bool,
 ) -> Result<VerifyReport, HandoffError> {
     let manifest_bytes = files.read("manifest.json")?;
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
@@ -620,6 +622,9 @@ fn verify_files(
             expected_package.short(),
             manifest.package_id
         )));
+    }
+    if require_evidence {
+        evidence::require_strict_components(&manifest)?;
     }
 
     let mut objects: BTreeMap<String, &Component> = BTreeMap::new();

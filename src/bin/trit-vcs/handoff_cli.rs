@@ -67,6 +67,7 @@ pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
     let attestation_key = flag(args, "--attestation-key");
     let accept_key = flag(args, "--accept-key");
     let require_external_trust = has(args, "--require-external-trust");
+    let require_evidence = has(args, "--require-evidence");
     let trust = if let Some(path) = flag(args, "--trust-file") {
         if attestation_key.is_some() || accept_key.is_some() {
             return Err(HandoffError::Usage(
@@ -82,13 +83,22 @@ pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
     } else {
         None
     };
+    if require_evidence && trust.is_none() {
+        return Err(HandoffError::Usage(
+            "--require-evidence 需要 --trust-file FILE，严格证据模式拒绝只信包内 keys".to_string(),
+        ));
+    }
     if require_external_trust && trust.is_none() {
         return Err(HandoffError::Usage(
             "--require-external-trust 需要 --trust-file FILE，拒绝退回包内 keys".to_string(),
         ));
     }
     let report = if let Some(trust) = trust.as_ref() {
-        handoff::verify_with_trust_store(Path::new(package), repo.as_ref(), trust)?
+        if require_evidence {
+            handoff::verify_with_required_evidence(Path::new(package), repo.as_ref(), trust)?
+        } else {
+            handoff::verify_with_trust_store(Path::new(package), repo.as_ref(), trust)?
+        }
     } else {
         handoff::verify_with_pinned_keys(
             Path::new(package),

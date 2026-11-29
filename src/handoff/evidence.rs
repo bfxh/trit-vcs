@@ -13,6 +13,21 @@ use super::{
     find_one, read_component,
 };
 
+pub(super) fn require_strict_components(manifest: &Manifest) -> Result<(), HandoffError> {
+    for kind in ["attestation", "accept-receipt"] {
+        if !manifest
+            .components
+            .iter()
+            .any(|component| component.kind == kind)
+        {
+            return Err(HandoffError::Manifest(format!(
+                "严格证据模式：包内缺 {kind} 部件"
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn collect(
     repo: &Repo,
     commit_id: &Hash,

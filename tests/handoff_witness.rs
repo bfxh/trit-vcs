@@ -293,6 +293,10 @@ fn handoff_carries_and_verifies_signed_accept_receipt() {
         handoff::verify_with_trust_store(&out, None, &keys).is_ok(),
         "用外部信任表必须能验带签名回执"
     );
+    assert!(
+        handoff::verify_with_required_evidence(&out, None, &keys).is_err(),
+        "严格证据模式缺 attestation 必须判红"
+    );
     let mut revoked = keys.clone();
     revoked.keys.get_mut(&key.key_id).unwrap().revoked_at_ms = Some(1_999);
     assert!(
@@ -419,6 +423,19 @@ fn handoff_carries_and_verifies_attestation() {
     keys.save(&root).unwrap();
     repo.attest_witness(&commit, &witness, &key_path, "qoder:handoff", 2_000)
         .unwrap();
+    let mut receipt = AcceptReceipt {
+        schema: AcceptReceipt::SCHEMA,
+        tree,
+        base: None,
+        session: "qoder:handoff".to_string(),
+        claim_ids: Vec::new(),
+        outcomes: Vec::new(),
+        passed: true,
+        at_secs: 1_000,
+        signature: None,
+    };
+    receipt.sign(&key, 2_000).unwrap();
+    repo.record_accept(&receipt).unwrap();
 
     handoff::build(&repo, &commit, &out).unwrap();
     let manifest: Manifest =
@@ -500,6 +517,38 @@ fn handoff_carries_and_verifies_attestation() {
         "--require-external-trust 配信任表必须通过：{}",
         String::from_utf8_lossy(&cli_required.stderr)
     );
+    assert!(
+        handoff::verify_with_required_evidence(&out, None, &keys).is_ok(),
+        "带 attestation 与签名回执时严格证据模式必须通过"
+    );
+    let cli_evidence = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--require-evidence",
+            "--trust-file",
+            trust_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli_evidence.status.success(),
+        "--require-evidence 配信任表必须通过：{}",
+        String::from_utf8_lossy(&cli_evidence.stderr)
+    );
+    let cli_evidence_missing_trust = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--require-evidence",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_evidence_missing_trust.status.success(),
+        "--require-evidence 缺信任表必须判红：{}",
+        String::from_utf8_lossy(&cli_evidence_missing_trust.stderr)
+    );
     let cli_both = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([
             "handoff-verify",
@@ -544,6 +593,27 @@ fn handoff_carries_and_verifies_attestation() {
         "CLI 钉错公钥必须非零：{}",
         String::from_utf8_lossy(&cli_wrong.stderr)
     );
+
+    let original_manifest_bytes = fs::read(out.join("manifest.json")).unwrap();
+    let mut strict_manifest: Manifest = serde_json::from_slice(&original_manifest_bytes).unwrap();
+    strict_manifest
+        .components
+        .retain(|component| component.kind != "accept-receipt");
+    strict_manifest.package_id = strict_manifest.recompute_package_id().unwrap().to_hex();
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_vec_pretty(&strict_manifest).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        handoff::verify_with_required_evidence(&out, None, &keys).is_err(),
+        "严格证据模式缺 accept-receipt 必须判红"
+    );
+    assert!(
+        handoff::verify_with_trust_store(&out, None, &keys).is_ok(),
+        "非严格模式仍允许只带 attestation 的包"
+    );
+    fs::write(out.join("manifest.json"), &original_manifest_bytes).unwrap();
 
     let mut without_keys = manifest.clone();
     without_keys
