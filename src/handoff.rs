@@ -594,15 +594,28 @@ pub fn build_bundle(
 
 /// 复核：包内自洽 + （可选）对象库引用都在。目录与单文件自动识别，判据同一套。
 pub fn verify(package: &Path, repo: Option<&Repo>) -> Result<VerifyReport, HandoffError> {
+    verify_with_attestation_key(package, repo, None)
+}
+
+/// 同 `verify`，但可用调用方钉住的 Ed25519 公钥（hex）验 attestation，而不是只信包内 keys。
+pub fn verify_with_attestation_key(
+    package: &Path,
+    repo: Option<&Repo>,
+    attestation_key: Option<&str>,
+) -> Result<VerifyReport, HandoffError> {
     let files = if package.is_dir() {
         PackageFiles::Dir(package.to_path_buf())
     } else {
         PackageFiles::Bundle(handoff_bundle::read_file(package)?)
     };
-    verify_files(&files, repo)
+    verify_files(&files, repo, attestation_key)
 }
 
-fn verify_files(files: &PackageFiles, repo: Option<&Repo>) -> Result<VerifyReport, HandoffError> {
+fn verify_files(
+    files: &PackageFiles,
+    repo: Option<&Repo>,
+    attestation_key: Option<&str>,
+) -> Result<VerifyReport, HandoffError> {
     let manifest_bytes = files.read("manifest.json")?;
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
         .map_err(|err| HandoffError::Manifest(format!("manifest.json: {err}")))?;
@@ -698,7 +711,14 @@ fn verify_files(files: &PackageFiles, repo: Option<&Repo>) -> Result<VerifyRepor
         parent_trees.push(entries);
     }
 
-    evidence::verify(files, &manifest, &commit_id, &commit, &parent_tree_ids)?;
+    evidence::verify(
+        files,
+        &manifest,
+        &commit_id,
+        &commit,
+        &parent_tree_ids,
+        attestation_key,
+    )?;
     receipts::verify(files, &manifest, &commit, &parent_tree_ids)?;
 
     let intent_component = find_one(&manifest, "intent")?;

@@ -4579,5 +4579,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: handoff 忽略外部钉住公钥",
+  "file": "src/handoff/evidence.rs",
+  "old": "    let public = if let Some(trusted) = attestation_key {",
+  "new": "    let public = if let Some(trusted) = None::<&str> {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]
