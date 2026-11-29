@@ -21,8 +21,8 @@ use crate::model::{Commit, Intent};
 use crate::remediation::{Context, Remediable};
 use crate::repo::{Repo, RepoError};
 use crate::store::StoreError;
-use crate::witness;
 use crate::worktree::{Change, Kind, WorktreeError};
+mod evidence;
 mod receipts;
 
 const SCHEMA: u32 = 1;
@@ -366,6 +366,7 @@ fn assemble(repo: &Repo, commit_id: &Hash) -> Result<Package, HandoffError> {
             },
         );
     }
+    evidence::collect(repo, commit_id, &mut pieces)?;
     let tree_bytes = repo.store().get_chunk(&commit.tree)?;
     let tree_entries = decode_tree(&tree_bytes, "tree 对象")?;
     collect_component(
@@ -697,31 +698,7 @@ fn verify_files(files: &PackageFiles, repo: Option<&Repo>) -> Result<VerifyRepor
         parent_trees.push(entries);
     }
 
-    if let Some(digest) = commit.witness {
-        let component = find_named(&manifest, "witness")?;
-        if component.object != digest.to_hex() {
-            return Err(HandoffError::Manifest(format!(
-                "witness 清单对象 {} != commit.witness {}",
-                component.object,
-                digest.to_hex()
-            )));
-        }
-        let witness_bytes = read_component(files, component)?;
-        let parsed = witness::verify(&witness_bytes, commit.tree)
-            .map_err(|err| HandoffError::Commit(format!("witness 不成立: {err}")))?;
-        let base = parent_tree_ids.first().copied();
-        parsed
-            .check_base(base)
-            .map_err(|err| HandoffError::Commit(format!("witness 父树不成立: {err}")))?;
-        parsed
-            .check_passed()
-            .map_err(|err| HandoffError::Commit(format!("witness 不可用: {err}")))?;
-    }
-    if commit.witness.is_none() && manifest.components.iter().any(|c| c.kind == "witness") {
-        return Err(HandoffError::Manifest(
-            "commit 没有 witness，包里却带 witness 部件".to_string(),
-        ));
-    }
+    evidence::verify(files, &manifest, &commit_id, &commit, &parent_tree_ids)?;
     receipts::verify(files, &manifest, &commit, &parent_tree_ids)?;
 
     let intent_component = find_one(&manifest, "intent")?;

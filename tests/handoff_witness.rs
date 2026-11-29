@@ -5,9 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use trit_vcs::accept::AcceptReceipt;
+use trit_vcs::attestation::Attestation;
 use trit_vcs::handoff::{self, Manifest};
 use trit_vcs::hash::Hash;
+use trit_vcs::keys::{TrustEntry, TrustStore};
 use trit_vcs::repo::{CommitRequest, Repo};
+use trit_vcs::signing::KeyFile;
 use trit_vcs::witness::{RunOutput, Witness};
 
 fn temp(name: &str) -> PathBuf {
@@ -175,6 +178,129 @@ fn handoff_carries_matching_accept_receipts() {
     assert!(
         handoff::verify(&out, None).is_err(),
         "回执绑错父树时交接包必须判红"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn handoff_carries_and_verifies_attestation() {
+    let root = temp("attestation-repo");
+    let out = temp("attestation-package");
+    let mut repo = Repo::init(&root).unwrap();
+    let mut files = BTreeMap::new();
+    files.insert("a.txt".to_string(), b"attested\n".to_vec());
+    let tree = repo.stage(&files, 1_000).unwrap().0;
+    let witness = Witness::from_run(
+        tree,
+        None,
+        vec!["cargo".to_string(), "test".to_string()],
+        RunOutput::new(0, b"ok".to_vec(), Vec::new(), 1_000, 5),
+    )
+    .encode();
+    let commit = repo
+        .commit(CommitRequest {
+            message: "带 attestation 的交接".to_string(),
+            session: "qoder:handoff".to_string(),
+            claims: Vec::new(),
+            evidence: Vec::new(),
+            tags: Vec::new(),
+            allow_unclaimed: true,
+            witness: Some(witness.clone()),
+            intent: None,
+            parents_override: None,
+            now_secs: 1_000,
+        })
+        .unwrap()
+        .id;
+
+    let key = KeyFile::generate().unwrap();
+    let key_path = root.join("witness.key");
+    key.save_new(&key_path).unwrap();
+    let mut keys = TrustStore::default();
+    keys.keys.insert(
+        key.key_id.clone(),
+        TrustEntry {
+            key_id: key.key_id.clone(),
+            principal: "qoder:auditor".to_string(),
+            role: "auditor".to_string(),
+            added_at_ms: 1_000,
+            public_key: Some(key.public.clone()),
+            rotated_from: None,
+            revoked_at_ms: None,
+            revoke_reason: None,
+        },
+    );
+    keys.save(&root).unwrap();
+    repo.attest_witness(&commit, &witness, &key_path, "qoder:handoff", 2_000)
+        .unwrap();
+
+    handoff::build(&repo, &commit, &out).unwrap();
+    let manifest: Manifest =
+        serde_json::from_slice(&fs::read(out.join("manifest.json")).unwrap()).unwrap();
+    assert!(
+        manifest
+            .components
+            .iter()
+            .any(|component| component.kind == "attestation"),
+        "交接包必须携带提交的 attestation"
+    );
+    assert!(
+        manifest
+            .components
+            .iter()
+            .any(|component| component.kind == "keys"),
+        "交接包必须携带验签用的 keys.json"
+    );
+    assert_eq!(handoff::verify(&out, None).unwrap().commit, commit);
+
+    let mut without_keys = manifest.clone();
+    without_keys
+        .components
+        .retain(|component| component.kind != "keys");
+    without_keys.package_id = without_keys.recompute_package_id().unwrap().to_hex();
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_vec_pretty(&without_keys).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        handoff::verify(&out, None).is_err(),
+        "带 attestation 却缺 keys 部件必须判红"
+    );
+
+    let mut tampered = manifest;
+    let index = tampered
+        .components
+        .iter()
+        .position(|component| component.kind == "attestation")
+        .unwrap();
+    let mut attestation: Attestation =
+        serde_json::from_slice(&fs::read(out.join(&tampered.components[index].path)).unwrap())
+            .unwrap();
+    let last = if attestation.signature.ends_with('0') {
+        '1'
+    } else {
+        '0'
+    };
+    attestation.signature.pop();
+    attestation.signature.push(last);
+    let bytes = serde_json::to_vec(&attestation).unwrap();
+    let digest = Hash::of(&bytes);
+    fs::write(out.join(&tampered.components[index].path), &bytes).unwrap();
+    tampered.components[index].object = digest.to_hex();
+    tampered.components[index].bytes = bytes.len() as u64;
+    tampered.package_id = tampered.recompute_package_id().unwrap().to_hex();
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_vec_pretty(&tampered).unwrap(),
+    )
+    .unwrap();
+    let error = handoff::verify(&out, None).unwrap_err().to_string();
+    assert!(
+        error.contains("attestation"),
+        "改掉 attestation 签名后必须判红：{error}"
     );
 
     let _ = fs::remove_dir_all(&root);

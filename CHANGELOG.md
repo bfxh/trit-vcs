@@ -36,6 +36,10 @@
   或对账 issue 一律返回 `RepoError::AuditFailed`，不再让库面调用方看到“对象库绿”的假绿。只体检对象层的调用改为显式
   `Repo::verify_objects`；顶层 `verify` CLI 仍分两层报 `verify_objects` / `verify_audit`。新增 1 个库面回归；mutation
   登记 453 条。
+- 交接包携带并离线复核 attestation：`handoff` 把 `keys.json` 和匹配提交的 `attestation` sidecar 作为
+  `keys` / `attestation` 部件装配；`handoff-verify` 重算对象 hash，核对 key_id 指纹、加入时间、吊销时点、角色，
+  并验签 attestation 的 commit/树/父树/witness 绑定。带 attestation 却缺 keys 部件判红；没有 attestation 的旧包
+  仍可验。新增 1 条集成回归；mutation 登记 458 条。包内 keys 只用于自洽验签，不是外部信任根。
 - 交接包携带并复核匹配的 accept 回执：`handoff` 只挑目标树与第一父树都等于提交的 `accept` 事件，把
   `AcceptReceipt` 对象作为 `accept-receipt` 部件装配；`handoff-verify` 在没有对象库时也解回执、重算 id，
   并核对树/第一父树。新增 1 条集成回归（正向 + 回执绑错父树判红）；mutation 登记 456 条。
