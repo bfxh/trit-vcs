@@ -6,6 +6,11 @@
 ## [Unreleased]
 
 ### Added
+- AcceptReceipt 可选签名：`--verify-accept` 可再配 `--accept-sign-key FILE`，用信任表内
+  `author`/`auditor`/`release` key 对回执正文签 Ed25519；签名写进回执对象，回执 id 随签名变化，
+  未签回执保持旧格式。`handoff-verify` 对带签名回执复算 key_id 指纹、加入时间、吊销时点与角色，
+  再验签；签名被替换判红。新增 2 条回归（handoff 正向/签名替换判红，CLI 写入可验回执）；
+  mutation 登记 463 条。边界：回执签名仍只信包内 `keys.json`，未接外部钉住公钥。
 - 操作级状态快照与持锁崩溃恢复（G5 Phase 1）：每个 `with_operation` 在写 `op_begin` 前把
   `HEAD`、`index.json`、`refs/**`、`policy.json`、`claims.json`、`keys.json` 的原始字节快照到
   `.tritvcs/txn.tmp/`，`meta.json` 落盘后原子改名为 `.tritvcs/txn/`，`op_begin` 增加 `txn_id`。

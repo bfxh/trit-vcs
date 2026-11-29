@@ -356,6 +356,7 @@ mod tests {
             outcomes: Vec::new(),
             passed: true,
             at_secs: 0,
+            signature: None,
         };
         let receipt_id = repo
             .store()

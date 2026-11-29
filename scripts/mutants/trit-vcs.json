@@ -4589,5 +4589,45 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 交接包不校验 accept 回执签名",
+  "file": "src/handoff/receipts.rs",
+  "old": "        receipt.verify_signature(public).map_err(|err| {\n            HandoffError::Commit(format!(\"{} 回执签名不成立: {err}\", component.name))\n        })?;",
+  "new": "        let _ = public;",
+  "filter": "handoff_carries_and_verifies_signed_accept_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 回执签名不覆盖正文",
+  "file": "src/accept.rs",
+  "old": "        verify_signature(public, &signature.signature, &body)\n            .map_err(|err| RepoError::BadHead(format!(\"回执签名不通过：{err}\")))",
+  "new": "        let _ = (public, &signature.signature, &body);\n        Ok(())",
+  "filter": "handoff_carries_and_verifies_signed_accept_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: accept 忽略 --accept-sign-key",
+  "file": "src/bin/trit-vcs/accept_cli.rs",
+  "old": "    if let Some(path) = flag(args, \"--accept-sign-key\") {",
+  "new": "    if let Some(path) = None::<&str> {",
+  "filter": "accept_sign_key_writes_a_verifiable_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:accept_cli"
+ },
+ {
+  "name": "vcs: 回执签名不覆盖签名时间",
+  "file": "src/accept.rs",
+  "old": "            signed_at_ms: signature.signed_at_ms,",
+  "new": "            signed_at_ms: 0,",
+  "filter": "handoff_carries_and_verifies_signed_accept_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]

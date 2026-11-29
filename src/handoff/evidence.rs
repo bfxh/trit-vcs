@@ -72,6 +72,21 @@ pub(super) fn collect(
     Ok(())
 }
 
+pub(super) fn package_keys(
+    files: &PackageFiles,
+    manifest: &Manifest,
+) -> Result<Option<TrustStore>, HandoffError> {
+    if manifest.components.iter().any(|c| c.kind == "keys") {
+        let component = find_one(manifest, "keys")?;
+        Ok(Some(
+            serde_json::from_slice::<TrustStore>(&read_component(files, component)?)
+                .map_err(|err| HandoffError::Manifest(format!("keys.json: {err}")))?,
+        ))
+    } else {
+        Ok(None)
+    }
+}
+
 pub(super) fn verify(
     files: &PackageFiles,
     manifest: &Manifest,
@@ -80,15 +95,7 @@ pub(super) fn verify(
     parent_tree_ids: &[Hash],
     attestation_key: Option<&str>,
 ) -> Result<(), HandoffError> {
-    let keys = if manifest.components.iter().any(|c| c.kind == "keys") {
-        let component = find_one(manifest, "keys")?;
-        Some(
-            serde_json::from_slice::<TrustStore>(&read_component(files, component)?)
-                .map_err(|err| HandoffError::Manifest(format!("keys.json: {err}")))?,
-        )
-    } else {
-        None
-    };
+    let keys = package_keys(files, manifest)?;
 
     let witness_bytes = match commit.witness {
         Some(digest) => {

@@ -16,6 +16,7 @@ use trit_vcs::accept::{self, AcceptReceipt};
 use trit_vcs::gate::{self, load_claims};
 use trit_vcs::model::Intent;
 use trit_vcs::repo::Repo;
+use trit_vcs::signing::KeyFile;
 
 use super::cli_fail::CliFail;
 use super::{flag, has};
@@ -67,6 +68,10 @@ pub(crate) fn verify(
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
     let verdict = gate::check(&claims, session, &paths, now);
     if !verdict.allowed() {
@@ -156,7 +161,7 @@ pub(crate) fn verify(
     }
 
     let passed = report.passed();
-    let receipt = AcceptReceipt {
+    let mut receipt = AcceptReceipt {
         schema: AcceptReceipt::SCHEMA,
         tree: *tree,
         base: base.copied(),
@@ -165,7 +170,48 @@ pub(crate) fn verify(
         outcomes: report.outcomes.clone(),
         passed,
         at_secs: now,
+        signature: None,
     };
+    if let Some(path) = flag(args, "--accept-sign-key") {
+        let key = KeyFile::load(std::path::Path::new(path)).map_err(CliFail::from)?;
+        let keys = repo.keys().map_err(CliFail::from)?;
+        let Some(entry) = keys.keys.get(&key.key_id) else {
+            return Err(CliFail::new(
+                "accept_sign_unknown_key",
+                format!("key {} 不在信任表；先 key add", key.key_id),
+                [
+                    "把公钥加进信任表：`trit-vcs key add`".to_string(),
+                    "或者去掉 --accept-sign-key，回执不签名仍会入链".to_string(),
+                ],
+            ));
+        };
+        if entry.public_key.as_deref() != Some(key.public.as_str()) {
+            return Err(CliFail::new(
+                "accept_sign_key_mismatch",
+                format!("key {} 的公钥与信任表不一致", key.key_id),
+                ["核对 --accept-sign-key 与 keys.json 是同一条记录".to_string()],
+            ));
+        }
+        if entry.is_revoked() {
+            return Err(CliFail::new(
+                "accept_sign_key_revoked",
+                format!("key {} 已吊销，不能签回执", key.key_id),
+                ["换一把在效 key，或去掉 --accept-sign-key".to_string()],
+            ));
+        }
+        let signed_at_ms = now_ms;
+        if entry.added_at_ms > signed_at_ms {
+            return Err(CliFail::new(
+                "accept_sign_key_not_yet_trusted",
+                format!(
+                    "key {} 的加入时间 {} 晚于回执时间 {}",
+                    key.key_id, entry.added_at_ms, signed_at_ms
+                ),
+                ["检查系统时钟，或先确认这条信任记录的时间".to_string()],
+            ));
+        }
+        receipt.sign(&key, signed_at_ms).map_err(CliFail::from)?;
+    }
     let receipt_id = repo.record_accept(&receipt).map_err(CliFail::from)?;
     eprintln!("判据回执 {}（已进哈希链）", receipt_id.short());
 

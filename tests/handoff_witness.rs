@@ -138,6 +138,7 @@ fn handoff_carries_matching_accept_receipts() {
         outcomes: Vec::new(),
         passed: true,
         at_secs: 1_000,
+        signature: None,
     };
     repo.record_accept(&receipt).unwrap();
 
@@ -179,6 +180,102 @@ fn handoff_carries_matching_accept_receipts() {
     assert!(
         handoff::verify(&out, None).is_err(),
         "回执绑错父树时交接包必须判红"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn handoff_carries_and_verifies_signed_accept_receipt() {
+    let root = temp("signed-accept-repo");
+    let out = temp("signed-accept-package");
+    let mut repo = Repo::init(&root).unwrap();
+    let mut files = BTreeMap::new();
+    files.insert("a.txt".to_string(), b"alpha\n".to_vec());
+    let tree = repo.stage(&files, 1_000).unwrap().0;
+    let commit = repo
+        .commit(CommitRequest {
+            message: "带签名判据回执的交接".to_string(),
+            session: "qoder:handoff".to_string(),
+            claims: Vec::new(),
+            evidence: Vec::new(),
+            tags: Vec::new(),
+            allow_unclaimed: true,
+            witness: None,
+            intent: None,
+            parents_override: None,
+            now_secs: 1_000,
+        })
+        .unwrap()
+        .id;
+
+    let key = KeyFile::generate().unwrap();
+    let mut keys = TrustStore::default();
+    keys.keys.insert(
+        key.key_id.clone(),
+        TrustEntry {
+            key_id: key.key_id.clone(),
+            principal: "qoder:auditor".to_string(),
+            role: "auditor".to_string(),
+            added_at_ms: 1_000,
+            public_key: Some(key.public.clone()),
+            rotated_from: None,
+            revoked_at_ms: None,
+            revoke_reason: None,
+        },
+    );
+    keys.save(&root).unwrap();
+
+    let mut receipt = AcceptReceipt {
+        schema: AcceptReceipt::SCHEMA,
+        tree,
+        base: None,
+        session: "qoder:handoff".to_string(),
+        claim_ids: Vec::new(),
+        outcomes: Vec::new(),
+        passed: true,
+        at_secs: 1_000,
+        signature: None,
+    };
+    receipt.sign(&key, 2_000).unwrap();
+    repo.record_accept(&receipt).unwrap();
+
+    handoff::build(&repo, &commit, &out).unwrap();
+    assert_eq!(handoff::verify(&out, None).unwrap().commit, commit);
+
+    let mut manifest: Manifest =
+        serde_json::from_slice(&fs::read(out.join("manifest.json")).unwrap()).unwrap();
+    let index = manifest
+        .components
+        .iter()
+        .position(|component| component.kind == "accept-receipt")
+        .unwrap();
+    let mut receipt =
+        AcceptReceipt::decode(&fs::read(out.join(&manifest.components[index].path)).unwrap())
+            .unwrap();
+    assert!(receipt.signature.is_some(), "回执必须带签名");
+    let mut retimed = receipt.clone();
+    retimed.signature.as_mut().unwrap().signed_at_ms = 3_000;
+    assert!(
+        retimed.verify_signature(&key.public).is_err(),
+        "签名时间被改后必须验不过"
+    );
+    receipt.signature.as_mut().unwrap().signature = "00".repeat(64);
+    let bytes = receipt.encode().unwrap();
+    let digest = Hash::of(&bytes);
+    fs::write(out.join(&manifest.components[index].path), &bytes).unwrap();
+    manifest.components[index].object = digest.to_hex();
+    manifest.components[index].bytes = bytes.len() as u64;
+    manifest.package_id = manifest.recompute_package_id().unwrap().to_hex();
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        handoff::verify(&out, None).is_err(),
+        "回执签名被替换后交接包必须判红"
     );
 
     let _ = fs::remove_dir_all(&root);
