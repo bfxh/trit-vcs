@@ -34,7 +34,7 @@ pub fn verify_with_pinned_keys(
     } else {
         PackageFiles::Bundle(handoff_bundle::read_file(package)?)
     };
-    verify_files(&files, repo, attestation_key, accept_key, None)
+    verify_files(&files, repo, attestation_key, accept_key, None, false)
 }
 
 /// 同 `verify`，但用调用方提供的完整外部信任表验 attestation 与回执签名。
@@ -50,5 +50,21 @@ pub fn verify_with_trust_store(
     } else {
         PackageFiles::Bundle(handoff_bundle::read_file(package)?)
     };
-    verify_files(&files, repo, None, None, Some(trust))
+    verify_files(&files, repo, None, None, Some(trust), false)
+}
+
+/// 严格证据模式：外部信任表之外，包内必须同时带 attestation 与 accept-receipt。
+///
+/// `accept-receipt` 还必须带签名；签名与角色/吊销都按给定外部信任表核对。
+pub fn verify_with_required_evidence(
+    package: &Path,
+    repo: Option<&Repo>,
+    trust: &TrustStore,
+) -> Result<VerifyReport, HandoffError> {
+    let files = if package.is_dir() {
+        PackageFiles::Dir(package.to_path_buf())
+    } else {
+        PackageFiles::Bundle(handoff_bundle::read_file(package)?)
+    };
+    verify_files(&files, repo, None, None, Some(trust), true)
 }

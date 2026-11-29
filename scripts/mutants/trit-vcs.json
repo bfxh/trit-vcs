@@ -4719,5 +4719,45 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: --require-evidence 允许省略信任表",
+  "file": "src/bin/trit-vcs/handoff_cli.rs",
+  "old": "    if require_evidence && trust.is_none() {",
+  "new": "    if false {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 严格证据模式不要求 attestation",
+  "file": "src/handoff/evidence.rs",
+  "old": "    for kind in [\"attestation\", \"accept-receipt\"] {",
+  "new": "    for kind in [\"accept-receipt\"] {",
+  "filter": "handoff_carries_and_verifies_signed_accept_receipt",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 严格证据模式不要求签名回执",
+  "file": "src/handoff/evidence.rs",
+  "old": "    for kind in [\"attestation\", \"accept-receipt\"] {",
+  "new": "    for kind in [\"attestation\"] {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 严格证据入口不启用完整性检查",
+  "file": "src/handoff/verify.rs",
+  "old": "    verify_files(&files, repo, None, None, Some(trust), true)",
+  "new": "    verify_files(&files, repo, None, None, Some(trust), false)",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]

@@ -6,6 +6,11 @@
 ## [Unreleased]
 
 ### Added
+- 严格证据完整性：`handoff-verify --require-evidence` 必须同时给 `--trust-file FILE`，并要求包内
+  同时带 `attestation` 与 `accept-receipt`；回执必须带签名，签名、角色与吊销都按外部信任表核对。
+  缺 attestation 或缺回执分别判红，避免“外部信任表有了、证据被整段省掉仍通过”。新增库函数
+  `handoff::verify_with_required_evidence`。新增 4 条 mutation；mutation 登记 476 条。
+  边界：这是显式严格开关，默认 `handoff-verify` 仍兼容只有部分证据或只与包内 keys 自洽的旧包。
 - 强制外部信任入口：`handoff-verify --require-external-trust` 必须同时给 `--trust-file FILE`，
   缺信任表直接按 Usage 拒绝，不再允许省略后退回包内 `keys.json`；`verify_with_trust_store`
   的文档也明确这条路径不回退。新增 1 条 mutation；mutation 登记 472 条。边界：这仍是调用方
