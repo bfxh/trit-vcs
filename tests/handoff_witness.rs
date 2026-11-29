@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use trit_vcs::accept::AcceptReceipt;
 use trit_vcs::attestation::Attestation;
@@ -254,6 +255,43 @@ fn handoff_carries_and_verifies_attestation() {
         "交接包必须携带验签用的 keys.json"
     );
     assert_eq!(handoff::verify(&out, None).unwrap().commit, commit);
+    assert!(
+        handoff::verify_with_attestation_key(&out, None, Some(&key.public)).is_ok(),
+        "钉住签发公钥后必须能验包"
+    );
+    let wrong = KeyFile::generate().unwrap();
+    assert!(
+        handoff::verify_with_attestation_key(&out, None, Some(&wrong.public)).is_err(),
+        "钉错公钥必须判红"
+    );
+    let cli = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--attestation-key",
+            &key.public,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cli.stderr)
+    );
+    let cli_wrong = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--attestation-key",
+            &wrong.public,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_wrong.status.success(),
+        "CLI 钉错公钥必须非零：{}",
+        String::from_utf8_lossy(&cli_wrong.stderr)
+    );
 
     let mut without_keys = manifest.clone();
     without_keys
