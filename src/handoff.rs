@@ -23,6 +23,7 @@ use crate::repo::{Repo, RepoError};
 use crate::store::StoreError;
 use crate::witness;
 use crate::worktree::{Change, Kind, WorktreeError};
+mod receipts;
 
 const SCHEMA: u32 = 1;
 
@@ -419,6 +420,8 @@ fn assemble(repo: &Repo, commit_id: &Hash) -> Result<Package, HandoffError> {
         parent_trees.push(parent_entries);
     }
 
+    receipts::collect(repo, &commit, &parent_tree_ids, &mut pieces)?;
+
     // intent / claims
     let intent_bytes = serde_json::to_vec(&commit.intent)?;
     let intent_id = Hash::of(&intent_bytes);
@@ -719,6 +722,7 @@ fn verify_files(files: &PackageFiles, repo: Option<&Repo>) -> Result<VerifyRepor
             "commit 没有 witness，包里却带 witness 部件".to_string(),
         ));
     }
+    receipts::verify(files, &manifest, &commit, &parent_tree_ids)?;
 
     let intent_component = find_one(&manifest, "intent")?;
     let intent: Option<Intent> = serde_json::from_slice(&read_component(files, intent_component)?)

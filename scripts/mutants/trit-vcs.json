@@ -4539,5 +4539,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 交接包不携带 accept 回执",
+  "file": "src/handoff/receipts.rs",
+  "old": "        if event.kind != \"accept\" {\n            continue;\n        }",
+  "new": "        if true {\n            continue;\n        }",
+  "filter": "handoff_carries_matching_accept_receipts",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 交接包不校验 accept 回执绑定的树",
+  "file": "src/handoff/receipts.rs",
+  "old": "        if receipt.tree != commit.tree || receipt.base != expected_base {",
+  "new": "        if false {",
+  "filter": "handoff_carries_matching_accept_receipts",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]

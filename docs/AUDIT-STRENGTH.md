@@ -117,7 +117,7 @@ Git / GitHub / in-toto / Sigstore 分别有其中一两项，但它们不在同�
 | G4 | 操作覆盖不全 | 状态变更已走 `op_begin/op_result`（`stage`/`commit`/`ref`/`adopt`/`claim_*`/`policy`/`key`/`sign_commit`/`merge`/`checkpoint`），提交门拒绝落 `gate`，策略变更落 `policy`，合并落 `merge`，成功/失败鉴权落 `trit-auth-v2`（服务端 actor + 独立 request id + TCP 对端 IP `source`），成功 publish/pull 落 `trit-sync-v1`（op id + HTTP request id + side/stage），publish 业务/请求形状拒绝、服务端 pull 拒绝、本地 pull 业务拒绝落 `deny`（HTTP 入口带 `source`，并核前置放行鉴权的 request id/source/actor），信任表 add/revoke/rotate 落 `key`，提交与认领变更签名分别落 `signature`/`claim_signature`，`git-import`/`git-export` 落 `git_bridge`（成功/失败、merge 数、标签数、map digest），`publish` 的非快进改写与 `pull --force` 成功应用后落 `force`（绑定 op_id/previous/reason，并核对应同步事件），`checkout --force` 放行并覆盖未提交改动落 `checkout`（绑定目标提交/前缀/脏集合摘要/前后状态） | 仓库状态变更与 Git 桥动作已可按操作/请求关联；`checkout`/`sparse` 只改工作树、不在 `state_digest`，普通检出仍不作状态路径；actor 仍是部署配置；两本 journal 没有互链或共同锚，来源地址为 TCP 对端 IP（旧事件可缺，反代后是代理地址；带 `source` 的 `deny` 已和前置放行鉴权对账），跨仓仍无原子事务 | P0，**部分关闭** |
 | G5 | 并发与崩溃会撕裂日志 | `Journal::append` 已有 `journal.lock` 单写者链；认领/策略/信任/提交签名/检查点、普通仓库状态写、中央仓 publish/pull、merge 与独立审计事件共用 `claims.lock` 状态锁；提交预检和写入在同一临界区；关键状态变更前有 `op_begin.state_before`、后有 `op_result.state_after`；Phase 1 另加操作级状态快照，下一次持锁写把“有 begin 无 result”的操作回滚到 `state_before` 并补 `recovered` 收口，同时按快照里的对象库水位截掉本次操作新增的 pack/index 尾部，`audit`/`verify` 对残留 `txn` 报 `txn_pending`；`init` 先在 `.tritvcs.init` 建好对象库再原子改名 | 锁住并发写，检查点快照与追加不会插入其他事件；崩溃后的半截状态可由下一次写自动恢复到操作前，操作期间新增、但未被任何已提交状态引用的对象也一并回收；普通对象写入的索引失败由 `TailGuard` 的 `Drop` 截回写前尾部；失败收口时若 body 没改状态、也没追加事件，再按事务水位回收它写入的对象；初始化不会把半个 `.tritvcs` 暴露成仓库；边界是只读打开不恢复、工作树不在快照内、只回收崩溃/失败操作追加的尾部而非历史孤立对象、每操作多一次快照 I/O | P0，**Phase 1 已关闭，跨进程事务/历史对象 GC 仍待补** |
 | G6 | 授权不可事后复核 | 已落 `ClaimSet` 不可变快照，claim 事件补 `path_list` 和完整 `ClaimSpec`，可选 `claim_signature` 证明中央账本变更；账本 TTL 过后原条目仍会消失 | 快照能证明当时授权；已签账本变更有签名历史；未签历史与导出的 `ClaimSpec` 快照仍不能抗替换 | P0，**部分关闭** |
-| G7 | 证据不可验证 | witness 已有可选签名 `attestation` sidecar，绑定 commit/树/实际父树/原始 witness/签者/会话；`accept` 结果已落 `AcceptReceipt` 对象/事件；`handoff` 已把 `commit.witness` 作为 `witness` 部件打包，`handoff-verify` 在无对象库时也验字节 hash、树/第一父树/通过状态；accept/attestation 仍不随 handoff 搬 | 已签/未签 witness 的原始字节和通过状态都能离线复核；未签 witness 与回执仍可被替换，handoff 里的 accept/attestation 证据链未闭合 | P1，**部分关闭** |
+| G7 | 证据不可验证 | witness 已有可选签名 `attestation` sidecar，绑定 commit/树/实际父树/原始 witness/签者/会话；`accept` 结果已落 `AcceptReceipt` 对象/事件；`handoff` 已把 `commit.witness` 作为 `witness` 部件打包，并把目标树/第一父树匹配的 `accept-receipt` 回执一起搬，`handoff-verify` 在无对象库时也验字节 hash、回执 id、树/第一父树/通过状态；attestation 与回执签名仍不随 handoff 搬 | 已签/未签 witness 的原始字节和通过状态、匹配树的判据回执都能离线复核；未签 witness 与回执仍可被替换，handoff 里的 attestation/回执签名证据链未闭合 | P1，**部分关闭** |
 | G8 | 跨机没有同一视图 | 客户端 journal 与中央仓 journal 是两本账；成功 publish/pull 已用 op id/request id 关联，但两本账不互链、不共享锚；多 token 已能把不同 bearer 映射到不同 actor，但每个 actor 仍是部署配置且权限相同；ref 是普通文件。v0 增加了 `GET /v1/view` 与客户端 pin：每次成功同步把服务端高度/头/根写进 `trit-sync-v1`，下一次先要旧→新 consistency proof；可选 `--view-key` 对视图签 Ed25519，客户端钉住签名者 | 关联号能对账一次操作；pin 能发现本客户端见过的服务端回滚、同高换根与已落账前缀被换，并在发 publish/收对象前中止；签名视图还能抓换钥/去签名。两个客户端没见过对方的 pin，跨客户端分裂视图仍发现不了；整条换链仍要靠签名检查点/外锚 | P1，**部分关闭（单客户端）** |
 | G9 | 时间与策略变更不可信 | HLC 只给本地全序；ref/stage 用墙钟毫秒；`policy set` 已有事件与状态对账，可选 Ed25519 签名并由 `require_signed_policy` 强制；开启后只接受信任表里 `auditor`/`release` 角色、数量达到当前/新阈值较大者且覆盖当前/新角色并集的不同 key 签名，每个角色还要达到各自最低签名数，多角色还必须由不同主体批准，支持 `--policy-threshold 1..16`、`--policy-role` 多角色与 `--policy-role-threshold ROLE=N`；`--policy-principal-quorum` 可在 v4/v5 中把阈值改为不同主体数；默认 `auditor` 仍写 v2，自定义角色写 v3，角色最低签名数写 v5，变更原因/工单写 v6；`require_policy_reason` 打开后变更必须带非空原因，关闭也要说明原因，原因/工单进入 v6 签名载荷但不写入 `policy.json`。未开启时策略变更仍可不签名，`policy.json` 仍可被直接改 | 可回填时间；未签名策略只能靠 `state_digest` 漂移/链断裂抓；已有阈值多签、角色并集、每角色最低数、主体分离与主体计票，但只开放 `auditor`/`release` 和集合式批准，尚不支持任意角色、顺序审批或外部审批流 | P1，**部分关闭** |
 | G10 | 离线审计查询与证明入口 | `audit status/log/show/verify/reconcile/proof/consistency/verify-consistency/anchor/verify-anchor/external-anchor/verify-external-anchor/bundle/verify-bundle` 已可用；TVAB v1 可单文件离线重建并复验 | 审计员能查账、验 inclusion/consistency、验锚并用单个离线包复核；包内信任表仍不是独立信任根，包格式升级须新 schema | P2，**机制关闭，持续加固** |
@@ -286,7 +286,8 @@ audit reconcile：用事件重放到 refs / HEAD / claims / policy
 - 旧 witness 可不声明 `predicate.base`；一旦声明就必须等于真实第一父树，attestation 始终绑定真实父树。
 
 `accept` 的每条命令结果仍落成 `AcceptReceipt` 对象：argv、exit、stdout/stderr 摘要、耗时、超时、截断。
-当前 receipt 本身未签名，handoff 已把 commit witness 打包并离线复核，但 accept/attestation 仍未搬，因此证据闭环还差回执签名与交接包里的准入证据。
+当前 receipt 本身未签名，handoff 已把 commit witness 和与目标树/第一父树匹配的 accept 回执打包并离线复核，
+但 attestation 与回执签名仍未搬，因此证据闭环还差回执签名与交接包里的准入证明。
 没有签名的 witness 只能叫“证据草稿”，不能叫“通过证明”。
 
 ### 4.5 检查点与证明
@@ -615,7 +616,7 @@ MCP 面保持 13 个工具，不新增独立 attestation/anchor 工具；`admit`
 
 - witness 签名 attestation 已落；仍缺环境/材料/产物摘要与 DSSE 兼容 envelope；
 - `admit --signed` 已核签名、信任、树/父树与退出码；环境/材料/策略扩展仍未落；
-- handoff 包携带 accept receipt/attestation/签名/证明（commit witness 已进包）；
+- handoff 包携带 attestation/签名/证明（commit witness 与匹配 accept receipt 已进包）；
 - Git 桥显式标记 `provenance: lossy`，保留原 SHA 与标签名映射；附注标签 message/签名、Git 作者签名摘要如实标缺；
 - 证据查询：按 commit/路径/actor 反查“当时的通过证明”。
 
