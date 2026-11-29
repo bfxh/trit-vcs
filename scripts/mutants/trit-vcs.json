@@ -4583,8 +4583,8 @@
  {
   "name": "vcs: handoff 忽略外部钉住公钥",
   "file": "src/handoff/evidence.rs",
-  "old": "    let public = if let Some(trusted) = attestation_key {",
-  "new": "    let public = if let Some(trusted) = None::<&str> {",
+  "old": "    } else if let Some(trusted) = attestation_key {",
+  "new": "    } else if let Some(trusted) = None::<&str> {",
   "filter": "handoff_carries_and_verifies_attestation",
   "pkg": "trit-vcs",
   "runner": "cargo",
@@ -4643,8 +4643,8 @@
  {
   "name": "vcs: 提供 --accept-key 时仍接受未签名回执",
   "file": "src/handoff/receipts.rs",
-  "old": "            if accept_key.is_some() {\n                return Err(HandoffError::Manifest(format!(\n                    \"{} 在提供 --accept-key 时必须带签名\",\n                    component.name\n                )));\n            }",
-  "new": "            if false {\n                return Err(HandoffError::Manifest(format!(\n                    \"{} 在提供 --accept-key 时必须带签名\",\n                    component.name\n                )));\n            }",
+  "old": "            if accept_key.is_some() || external_trust.is_some() {\n                return Err(HandoffError::Manifest(format!(\n                    \"{} 在要求外部信任根时必须带签名\",\n                    component.name\n                )));\n            }",
+  "new": "            if false {\n                return Err(HandoffError::Manifest(format!(\n                    \"{} 在要求外部信任根时必须带签名\",\n                    component.name\n                )));\n            }",
   "filter": "handoff_carries_matching_accept_receipts",
   "pkg": "trit-vcs",
   "runner": "cargo",
