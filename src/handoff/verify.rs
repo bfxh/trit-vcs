@@ -38,6 +38,8 @@ pub fn verify_with_pinned_keys(
 }
 
 /// 同 `verify`，但用调用方提供的完整外部信任表验 attestation 与回执签名。
+///
+/// 这条路径不会退回包内 `keys.json`：带签名回执必须按外部表验签，未签名回执直接判红。
 pub fn verify_with_trust_store(
     package: &Path,
     repo: Option<&Repo>,

@@ -6,6 +6,10 @@
 ## [Unreleased]
 
 ### Added
+- 强制外部信任入口：`handoff-verify --require-external-trust` 必须同时给 `--trust-file FILE`，
+  缺信任表直接按 Usage 拒绝，不再允许省略后退回包内 `keys.json`；`verify_with_trust_store`
+  的文档也明确这条路径不回退。新增 1 条 mutation；mutation 登记 472 条。边界：这仍是调用方
+  显式选择的开关，默认 `handoff-verify` 继续兼容只与包内 keys 自洽的旧包。
 - 交接包接外部信任表：`handoff-verify --trust-file FILE` 用调用方从仓外提供的完整 `TrustStore`
   验 attestation 与 accept 回执签名，优先于单公钥 pin 和包内 `keys.json`；库函数
   `handoff::verify_with_trust_store` 直接接收信任表。外部信任表下未签名回执一律判红，带签名回执

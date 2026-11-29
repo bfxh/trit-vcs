@@ -4709,5 +4709,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: --require-external-trust 允许省略信任表",
+  "file": "src/bin/trit-vcs/handoff_cli.rs",
+  "old": "    if require_external_trust && trust.is_none() {",
+  "new": "    if false {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]
