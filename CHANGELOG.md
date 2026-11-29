@@ -32,6 +32,10 @@
   `state_after == state_before` 时，按事务 meta 的对象库水位截掉本次 body 写入的 pack/index 尾部；状态变过或
   body 已追加事件则不动，避免删除可能被半截状态或日志引用的对象。新增 1 个库面回归；边界是只回收“未改状态且未追加
   事件”的失败，不做状态回滚。
+- 库面 `Repo::verify` 接审计对账：先做对象/提交/证据体检，再复用 `audit::status`；日志缺失、HEAD 漂移、开放操作
+  或对账 issue 一律返回 `RepoError::AuditFailed`，不再让库面调用方看到“对象库绿”的假绿。只体检对象层的调用改为显式
+  `Repo::verify_objects`；顶层 `verify` CLI 仍分两层报 `verify_objects` / `verify_audit`。新增 1 个库面回归；mutation
+  登记 453 条。
 - 顶层 `trit-vcs verify` 接审计对账：改用 `Repo::open_for_audit` 打开，对象/提交检查后复用
   `audit::status`；`journal_missing`、`head_mismatch`、`journal_broken` 等 issue 以及
   `open_ops > 0` 的未收口操作都直接判 `verify_audit` 失败，`--json` 同时返回 verify 读数与 audit 报告。新增 5 个 CLI 回归，覆盖

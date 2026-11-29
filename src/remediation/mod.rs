@@ -46,6 +46,7 @@ pub fn kind(err: &RepoError) -> &'static str {
         RepoError::NotInitialized(_) => "not_initialized",
         RepoError::StateLocked(_) => "state_locked",
         RepoError::TxnCorrupt(_) => "txn_corrupt",
+        RepoError::AuditFailed(_) => "verify_audit",
         RepoError::NothingStaged => "nothing_staged",
         RepoError::Unclaimed { .. } => "unclaimed",
         RepoError::Conflict { .. } => "claim_conflict",
@@ -90,6 +91,10 @@ pub fn commands(err: &RepoError, ctx: Context<'_>) -> Vec<String> {
             format!("{VCS} audit status --json --repo {repo}"),
             "保留 .tritvcs/txn 现场并人工核对 meta.json 与 before/ 快照；确认后可删掉该目录再重跑"
                 .to_string(),
+        ],
+        RepoError::AuditFailed(_) => vec![
+            format!("{VCS} audit status --json --repo {repo}"),
+            format!("{VCS} audit log --json --repo {repo}"),
         ],
         RepoError::NothingStaged => vec![format!("{VCS} add <文件或目录> --repo {repo}")],
         RepoError::Unclaimed { paths } => {

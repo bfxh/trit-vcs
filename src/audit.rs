@@ -489,7 +489,7 @@ pub fn status(repo: &Repo) -> Result<AuditReport, AuditError> {
 
     // `Repo::verify` 还负责全对象 fsck、witness 解码、claim_set/receipt 摘要；
     // audit 不复制这些规则，只把它的失败作为一个 issue 带出来。
-    if let Err(err) = repo.verify() {
+    if let Err(err) = repo.verify_objects() {
         push_issue(&mut issues, "verify_failed", err.to_string());
     }
 
