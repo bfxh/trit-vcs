@@ -76,7 +76,7 @@ fn usage() -> ExitCode {
          trit-vcs git-import <git目录> [--map FILE] [--first-parent] [--repo PATH]\n  \
          trit-vcs merge <ours提交> <theirs提交> [--base <提交>] [--json] [--repo PATH]\n  \
          trit-vcs handoff <提交id> --out <包目录|FILE.tvhp> [--bundle] [--repo PATH]\n  \
-         trit-vcs handoff-verify <包目录|FILE.tvhp> [--attestation-key HEX] [--accept-key HEX] [--repo PATH]\n  \
+         trit-vcs handoff-verify <包目录|FILE.tvhp> [--attestation-key HEX] [--accept-key HEX] [--trust-file FILE] [--repo PATH]\n  \
          trit-vcs status [--prefix DIR] [--json] [--budget N] [--repo PATH]\n  \
          trit-vcs sparse [--json] [--repo PATH]\n  \
          trit-vcs sparse --clear [--repo PATH]\n  \

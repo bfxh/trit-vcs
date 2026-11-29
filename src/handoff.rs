@@ -26,7 +26,9 @@ mod evidence;
 mod receipts;
 mod verify;
 
-pub use verify::{verify, verify_with_attestation_key, verify_with_pinned_keys};
+pub use verify::{
+    verify, verify_with_attestation_key, verify_with_pinned_keys, verify_with_trust_store,
+};
 
 const SCHEMA: u32 = 1;
 
@@ -600,6 +602,7 @@ fn verify_files(
     repo: Option<&Repo>,
     attestation_key: Option<&str>,
     accept_key: Option<&str>,
+    external_trust: Option<&crate::keys::TrustStore>,
 ) -> Result<VerifyReport, HandoffError> {
     let manifest_bytes = files.read("manifest.json")?;
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
@@ -703,8 +706,16 @@ fn verify_files(
         &commit,
         &parent_tree_ids,
         attestation_key,
+        external_trust,
     )?;
-    receipts::verify(files, &manifest, &commit, &parent_tree_ids, accept_key)?;
+    receipts::verify(
+        files,
+        &manifest,
+        &commit,
+        &parent_tree_ids,
+        accept_key,
+        external_trust,
+    )?;
 
     let intent_component = find_one(&manifest, "intent")?;
     let intent: Option<Intent> = serde_json::from_slice(&read_component(files, intent_component)?)

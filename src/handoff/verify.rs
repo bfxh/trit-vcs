@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::handoff_bundle;
+use crate::keys::TrustStore;
 use crate::repo::Repo;
 
 use super::{HandoffError, PackageFiles, VerifyReport, verify_files};
@@ -33,5 +34,19 @@ pub fn verify_with_pinned_keys(
     } else {
         PackageFiles::Bundle(handoff_bundle::read_file(package)?)
     };
-    verify_files(&files, repo, attestation_key, accept_key)
+    verify_files(&files, repo, attestation_key, accept_key, None)
+}
+
+/// 同 `verify`，但用调用方提供的完整外部信任表验 attestation 与回执签名。
+pub fn verify_with_trust_store(
+    package: &Path,
+    repo: Option<&Repo>,
+    trust: &TrustStore,
+) -> Result<VerifyReport, HandoffError> {
+    let files = if package.is_dir() {
+        PackageFiles::Dir(package.to_path_buf())
+    } else {
+        PackageFiles::Bundle(handoff_bundle::read_file(package)?)
+    };
+    verify_files(&files, repo, None, None, Some(trust))
 }

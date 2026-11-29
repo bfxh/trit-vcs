@@ -6,6 +6,13 @@
 ## [Unreleased]
 
 ### Added
+- 交接包接外部信任表：`handoff-verify --trust-file FILE` 用调用方从仓外提供的完整 `TrustStore`
+  验 attestation 与 accept 回执签名，优先于单公钥 pin 和包内 `keys.json`；库函数
+  `handoff::verify_with_trust_store` 直接接收信任表。外部信任表下未签名回执一律判红，带签名回执
+  按外部表条目核指纹、加入时间、吊销时点与 `author`/`auditor`/`release` 角色后验签；attestation
+  也不再强制要求包内 `keys` 部件。`--trust-file` 与 `--attestation-key`/`--accept-key` 互斥，
+  同时出现直接拒绝。新增 5 条 mutation；mutation 登记 471 条。边界：默认不传 `--trust-file` 时
+  仍只与包内 keys 自洽；外部文件直接反序列化为 `TrustStore`，当前没有单独 schema/版本字段。
 - 回执签名接外部 pin 并进审计：`handoff-verify --accept-key HEX` 用仓外公钥钉住 accept 回执签名，
   提供 pin 时未签名回执一律判红；不传时仍按包内 `keys.json` 核对指纹/加入时间/吊销/角色。
   `audit` 也按当前信任表复验带签名回执，坏签名报 `receipt_signature_bad`。新增 3 条 mutation；

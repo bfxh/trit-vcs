@@ -76,6 +76,7 @@ pub(super) fn verify(
     commit: &Commit,
     parent_tree_ids: &[Hash],
     accept_key: Option<&str>,
+    external_trust: Option<&crate::keys::TrustStore>,
 ) -> Result<(), HandoffError> {
     let expected_base = parent_tree_ids.first().copied();
     for component in manifest
@@ -105,14 +106,26 @@ pub(super) fn verify(
             )));
         }
         let Some(signature) = receipt.signature.as_ref() else {
-            if accept_key.is_some() {
+            if accept_key.is_some() || external_trust.is_some() {
                 return Err(HandoffError::Manifest(format!(
-                    "{} 在提供 --accept-key 时必须带签名",
+                    "{} 在要求外部信任根时必须带签名",
                     component.name
                 )));
             }
             continue;
         };
+        if let Some(trust) = external_trust {
+            let entry = trust.keys.get(&signature.key_id).ok_or_else(|| {
+                HandoffError::Manifest(format!(
+                    "{} 回执签名 key {} 不在外部信任表",
+                    component.name, signature.key_id
+                ))
+            })?;
+            receipt.verify_with_trust(entry).map_err(|err| {
+                HandoffError::Commit(format!("{} 回执签名不成立: {err}", component.name))
+            })?;
+            continue;
+        }
         if let Some(trusted) = accept_key {
             receipt.verify_signature(trusted).map_err(|err| {
                 HandoffError::Commit(format!("{} 回执签名不成立: {err}", component.name))
