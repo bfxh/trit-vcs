@@ -472,6 +472,34 @@ fn handoff_carries_and_verifies_attestation() {
         "{}",
         String::from_utf8_lossy(&cli_trust.stderr)
     );
+    let cli_required_missing = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--require-external-trust",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_required_missing.status.success(),
+        "--require-external-trust 缺信任表必须判红：{}",
+        String::from_utf8_lossy(&cli_required_missing.stderr)
+    );
+    let cli_required = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--require-external-trust",
+            "--trust-file",
+            trust_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli_required.status.success(),
+        "--require-external-trust 配信任表必须通过：{}",
+        String::from_utf8_lossy(&cli_required.stderr)
+    );
     let cli_both = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([
             "handoff-verify",
