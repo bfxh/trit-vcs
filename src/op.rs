@@ -76,6 +76,11 @@ impl Repo {
         at_ms: u64,
     ) -> Result<Event, RepoError> {
         let state_after = self.state_digest()?.to_hex();
+        let no_body_events = self.journal().events().len() == begin.seq as usize + 1;
+        if status == "failed" && no_body_events {
+            let txn_id = begin.payload.get("txn_id").and_then(Value::as_str);
+            self.reclaim_failed_objects_locked(&state_after, txn_id)?;
+        }
         let event = self.journal_mut().append(
             "op_result",
             json!({
