@@ -59,7 +59,7 @@ fn usage() -> ExitCode {
          trit-vcs add <文件>... [--repo PATH]\n  \
          trit-vcs commit -m <说明> --owner <宿主:会话id> [--claims FILE] [--evidence 文本]... \n                   \
          [--tag 标签]... [--witness FILE] [--goal 目标] [--accept 判据]... [--allow-unclaimed] [--dry-run] [--sign-key FILE] [--json] [--repo PATH]\n  \
-         trit-vcs preflight -m <说明> --owner <宿主:会话id> [同 commit 的参数] [--budget N] [--json] [--repo PATH]\n   [--verify-accept --claims FILE [--accept-timeout 秒]]\
+         trit-vcs preflight -m <说明> --owner <宿主:会话id> [同 commit 的参数] [--budget N] [--json] [--repo PATH]\n   [--verify-accept --claims FILE [--accept-timeout 秒] [--accept-sign-key FILE]]\
          trit-vcs witness [--out FILE] [--repo PATH] -- <命令>...\n  \
          trit-vcs attest <提交id> --witness FILE --key-file FILE --owner <宿主:会话id> [--json] [--repo PATH]\n  \
          trit-vcs admit <提交id> --witness FILE [--signed] [--repo PATH]\n   [--verify-accept --claims FILE]\

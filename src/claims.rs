@@ -729,6 +729,7 @@ mod tests {
             outcomes: Vec::new(),
             passed: true,
             at_secs: 2,
+            signature: None,
         };
         assert!(matches!(
             repo.record_accept(&receipt),

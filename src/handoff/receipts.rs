@@ -4,9 +4,12 @@ use std::collections::BTreeSet;
 
 use crate::accept::AcceptReceipt;
 use crate::hash::Hash;
+use crate::keys::public_key_id;
 use crate::model::Commit;
 use crate::repo::Repo;
+use crate::signing::public_key_bytes;
 
+use super::evidence;
 use super::{
     Component, HandoffError, Manifest, PackageFiles, Piece, collect_component, read_component,
 };
@@ -102,6 +105,57 @@ pub(super) fn verify(
                 component.name
             )));
         }
+        let Some(signature) = receipt.signature.as_ref() else {
+            continue;
+        };
+        let keys = evidence::package_keys(files, manifest)?.ok_or_else(|| {
+            HandoffError::Manifest(format!(
+                "{} 带签名，包内却缺 keys.json 部件",
+                component.name
+            ))
+        })?;
+        let entry = keys.keys.get(&signature.key_id).ok_or_else(|| {
+            HandoffError::Manifest(format!(
+                "{} 回执签名 key {} 不在包内信任表",
+                component.name, signature.key_id
+            ))
+        })?;
+        let public = entry.public_key.as_deref().ok_or_else(|| {
+            HandoffError::Manifest(format!(
+                "{} 回执签名 key {} 没有公钥",
+                component.name, signature.key_id
+            ))
+        })?;
+        if public_key_id(&public_key_bytes(public)?) != signature.key_id {
+            return Err(HandoffError::Manifest(format!(
+                "{} 回执签名 key_id {} 与公钥指纹不符",
+                component.name, signature.key_id
+            )));
+        }
+        if signature.signed_at_ms < entry.added_at_ms {
+            return Err(HandoffError::Manifest(format!(
+                "{} 回执签名时间早于 key {} 加入信任表",
+                component.name, signature.key_id
+            )));
+        }
+        if entry
+            .revoked_at_ms
+            .is_some_and(|at| signature.signed_at_ms > at)
+        {
+            return Err(HandoffError::Manifest(format!(
+                "{} 回执签名时 key {} 已吊销",
+                component.name, signature.key_id
+            )));
+        }
+        if !matches!(entry.role.as_str(), "author" | "auditor" | "release") {
+            return Err(HandoffError::Manifest(format!(
+                "{} 回执签名 key {} 的角色不能签判据回执",
+                component.name, signature.key_id
+            )));
+        }
+        receipt.verify_signature(public).map_err(|err| {
+            HandoffError::Commit(format!("{} 回执签名不成立: {err}", component.name))
+        })?;
     }
     Ok(())
 }

@@ -10,6 +10,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use trit_vcs::accept::AcceptReceipt;
+use trit_vcs::hash::Hash;
+use trit_vcs::repo::Repo;
+
 fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_trit-vcs")
 }
@@ -24,6 +28,10 @@ fn run(root: &Path, args: &[&str]) -> Output {
 
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).to_string()
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).to_string()
 }
 
 fn temp(name: &str) -> PathBuf {
@@ -256,6 +264,62 @@ fn a_judgement_that_writes_the_repo_is_red() {
         "{}",
         stderr(&out)
     );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn accept_sign_key_writes_a_verifiable_receipt() {
+    let root = temp("sign");
+    seed(&root);
+    let table = claims(&root, r#"["a.txt"]"#);
+    let table_arg = table.to_string_lossy().to_string();
+
+    let key_init = run(&root, &["key", "init", "--out", "accept.key", "--json"]);
+    assert!(key_init.status.success(), "{}", stderr(&key_init));
+    let key: serde_json::Value = serde_json::from_str(&stdout(&key_init)).unwrap();
+    let public = key["public"].as_str().unwrap().to_string();
+
+    let trust = run(
+        &root,
+        &[
+            "key",
+            "add",
+            "--key-file",
+            "accept.key",
+            "--principal",
+            "qoder:test",
+            "--owner",
+            "qoder:test",
+        ],
+    );
+    assert!(trust.status.success(), "{}", stderr(&trust));
+
+    let out = preflight(
+        &root,
+        "cargo --version",
+        &[
+            "--verify-accept",
+            "--claims",
+            &table_arg,
+            "--accept-sign-key",
+            "accept.key",
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+
+    let repo = Repo::open(&root).unwrap();
+    let event = repo
+        .journal()
+        .events()
+        .iter()
+        .rev()
+        .find(|event| event.kind == "accept")
+        .expect("签过名的判据必须留下 accept 事件");
+    let digest = Hash::from_hex(event.payload["receipt"].as_str().unwrap()).unwrap();
+    let receipt = AcceptReceipt::decode(&repo.store().get_chunk(&digest).unwrap()).unwrap();
+    assert!(receipt.signature.is_some(), "回执必须带签名");
+    receipt.verify_signature(&public).unwrap();
 
     let _ = fs::remove_dir_all(&root);
 }

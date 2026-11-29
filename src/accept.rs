@@ -19,9 +19,13 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::hash::Hash;
+use crate::keys::public_key_id;
+use crate::repo::RepoError;
+use crate::signing::{KeyFile, public_key_bytes, verify_signature};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 pub const DEFAULT_OUTPUT_CAP: usize = 2048;
+pub const SIGNATURE_SCHEMA: &str = "trit-accept-signature-v1";
 
 /// 一条判据的执行结果。`exit=None` 表示没跑起来（spawn 失败）或被超时杀掉。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +61,16 @@ impl AcceptReport {
     }
 }
 
+/// 回执签名写在回执对象里；签名覆盖回执正文与签名元数据，只排除签名字节本身。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcceptSignature {
+    pub schema: String,
+    pub key_id: String,
+    pub algorithm: String,
+    pub signature: String,
+    pub signed_at_ms: u64,
+}
+
 /// 判据执行的不可变回执：证明"这台机器、这个树、这批认领下，到底跑了什么、结果如何"。
 ///
 /// 只打印结果不够——打印完就没了，事后审计只能信口述。回执进对象库（内容寻址），
@@ -71,6 +85,8 @@ pub struct AcceptReceipt {
     pub outcomes: Vec<AcceptOutcome>,
     pub passed: bool,
     pub at_secs: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<AcceptSignature>,
 }
 
 impl AcceptReceipt {
@@ -86,6 +102,78 @@ impl AcceptReceipt {
 
     pub fn id(&self) -> Result<Hash, serde_json::Error> {
         Ok(Hash::of(&self.encode()?))
+    }
+
+    /// 签名覆盖回执正文与签名元数据（schema/key_id/algorithm/signed_at_ms），只排除签名字节本身。
+    fn signed_body(&self, signature: &AcceptSignature) -> Result<Vec<u8>, serde_json::Error> {
+        #[derive(Serialize)]
+        struct Body<'a> {
+            schema: u32,
+            tree: Hash,
+            base: Option<Hash>,
+            session: &'a str,
+            claim_ids: &'a [String],
+            outcomes: &'a [AcceptOutcome],
+            passed: bool,
+            at_secs: u64,
+            signature_schema: &'a str,
+            key_id: &'a str,
+            algorithm: &'a str,
+            signed_at_ms: u64,
+        }
+        serde_json::to_vec(&Body {
+            schema: self.schema,
+            tree: self.tree,
+            base: self.base,
+            session: &self.session,
+            claim_ids: &self.claim_ids,
+            outcomes: &self.outcomes,
+            passed: self.passed,
+            at_secs: self.at_secs,
+            signature_schema: &signature.schema,
+            key_id: &signature.key_id,
+            algorithm: &signature.algorithm,
+            signed_at_ms: signature.signed_at_ms,
+        })
+    }
+
+    pub fn sign(&mut self, key: &KeyFile, signed_at_ms: u64) -> Result<(), RepoError> {
+        let mut signature = AcceptSignature {
+            schema: SIGNATURE_SCHEMA.to_string(),
+            key_id: key.key_id.clone(),
+            algorithm: "ed25519".to_string(),
+            signature: String::new(),
+            signed_at_ms,
+        };
+        let body = self
+            .signed_body(&signature)
+            .map_err(|err| RepoError::BadHead(format!("回执正文编码失败：{err}")))?;
+        signature.signature = key.sign_hex(&body)?;
+        self.signature = Some(signature);
+        Ok(())
+    }
+
+    pub fn verify_signature(&self, public: &str) -> Result<(), RepoError> {
+        let signature = self
+            .signature
+            .as_ref()
+            .ok_or_else(|| RepoError::BadHead("回执未签名".to_string()))?;
+        if signature.schema != SIGNATURE_SCHEMA || signature.algorithm != "ed25519" {
+            return Err(RepoError::BadHead(
+                "回执签名的 schema 或 algorithm 不受支持".to_string(),
+            ));
+        }
+        if public_key_id(&public_key_bytes(public)?) != signature.key_id {
+            return Err(RepoError::BadHead(format!(
+                "回执签名 key_id {} 与公钥指纹不符",
+                signature.key_id
+            )));
+        }
+        let body = self
+            .signed_body(signature)
+            .map_err(|err| RepoError::BadHead(format!("回执正文编码失败：{err}")))?;
+        verify_signature(public, &signature.signature, &body)
+            .map_err(|err| RepoError::BadHead(format!("回执签名不通过：{err}")))
     }
 }
 
