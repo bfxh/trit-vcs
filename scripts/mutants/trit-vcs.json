@@ -4529,5 +4529,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 交接包不要求 witness 部件",
+  "file": "src/handoff.rs",
+  "old": "    if let Some(digest) = commit.witness {\n        let component = find_named(&manifest, \"witness\")?;",
+  "new": "    if let Some(digest) = None::<Hash> {\n        let component = find_named(&manifest, \"witness\")?;",
+  "filter": "handoff_carries_and_verifies_commit_witness",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]

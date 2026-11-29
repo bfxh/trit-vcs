@@ -36,6 +36,9 @@
   或对账 issue 一律返回 `RepoError::AuditFailed`，不再让库面调用方看到“对象库绿”的假绿。只体检对象层的调用改为显式
   `Repo::verify_objects`；顶层 `verify` CLI 仍分两层报 `verify_objects` / `verify_audit`。新增 1 个库面回归；mutation
   登记 453 条。
+- 交接包携带并离线复核 commit witness：`handoff` 装配时把 `commit.witness` 作为 `witness` 部件写入包；
+  `handoff-verify` 在没有对象库时也重算字节 hash、解 in-toto witness、核对树/第一父树/通过状态。commit 没有
+  witness 却带 `witness` 部件同样判红。新增 1 条集成回归；mutation 登记 454 条。
 - 顶层 `trit-vcs verify` 接审计对账：改用 `Repo::open_for_audit` 打开，对象/提交检查后复用
   `audit::status`；`journal_missing`、`head_mismatch`、`journal_broken` 等 issue 以及
   `open_ops > 0` 的未收口操作都直接判 `verify_audit` 失败，`--json` 同时返回 verify 读数与 audit 报告。新增 5 个 CLI 回归，覆盖
