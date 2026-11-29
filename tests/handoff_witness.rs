@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use trit_vcs::accept::AcceptReceipt;
 use trit_vcs::handoff::{self, Manifest};
+use trit_vcs::hash::Hash;
 use trit_vcs::repo::{CommitRequest, Repo};
 use trit_vcs::witness::{RunOutput, Witness};
 
@@ -94,6 +96,85 @@ fn handoff_carries_and_verifies_commit_witness() {
     assert!(
         handoff::verify(&out, None).is_err(),
         "改掉 witness 字节后交接包必须判红"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn handoff_carries_matching_accept_receipts() {
+    let root = temp("accept-repo");
+    let out = temp("accept-package");
+    let mut repo = Repo::init(&root).unwrap();
+    let mut files = BTreeMap::new();
+    files.insert("a.txt".to_string(), b"alpha\n".to_vec());
+    let tree = repo.stage(&files, 1_000).unwrap().0;
+    let commit = repo
+        .commit(CommitRequest {
+            message: "带判据回执的交接".to_string(),
+            session: "qoder:handoff".to_string(),
+            claims: Vec::new(),
+            evidence: Vec::new(),
+            tags: Vec::new(),
+            allow_unclaimed: true,
+            witness: None,
+            intent: None,
+            parents_override: None,
+            now_secs: 1_000,
+        })
+        .unwrap()
+        .id;
+    let receipt = AcceptReceipt {
+        schema: AcceptReceipt::SCHEMA,
+        tree,
+        base: None,
+        session: "qoder:handoff".to_string(),
+        claim_ids: Vec::new(),
+        outcomes: Vec::new(),
+        passed: true,
+        at_secs: 1_000,
+    };
+    repo.record_accept(&receipt).unwrap();
+
+    handoff::build(&repo, &commit, &out).unwrap();
+    let manifest: Manifest =
+        serde_json::from_slice(&fs::read(out.join("manifest.json")).unwrap()).unwrap();
+    assert!(
+        manifest
+            .components
+            .iter()
+            .any(|component| component.kind == "accept-receipt"),
+        "交接包必须携带与目标树匹配的 accept 回执"
+    );
+    assert_eq!(handoff::verify(&out, None).unwrap().commit, commit);
+
+    // 包内字节与清单哈希都自洽，只把回执绑定的父树改错：语义复核必须判红。
+    let mut manifest: Manifest =
+        serde_json::from_slice(&fs::read(out.join("manifest.json")).unwrap()).unwrap();
+    let index = manifest
+        .components
+        .iter()
+        .position(|component| component.kind == "accept-receipt")
+        .unwrap();
+    let mut receipt =
+        AcceptReceipt::decode(&fs::read(out.join(&manifest.components[index].path)).unwrap())
+            .unwrap();
+    receipt.base = Some(Hash::of(b"not-the-parent"));
+    let bytes = receipt.encode().unwrap();
+    let digest = Hash::of(&bytes);
+    fs::write(out.join(&manifest.components[index].path), &bytes).unwrap();
+    manifest.components[index].object = digest.to_hex();
+    manifest.components[index].bytes = bytes.len() as u64;
+    manifest.package_id = manifest.recompute_package_id().unwrap().to_hex();
+    fs::write(
+        out.join("manifest.json"),
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        handoff::verify(&out, None).is_err(),
+        "回执绑错父树时交接包必须判红"
     );
 
     let _ = fs::remove_dir_all(&root);
