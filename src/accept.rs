@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::hash::Hash;
-use crate::keys::public_key_id;
+use crate::keys::{TrustEntry, public_key_id};
 use crate::repo::RepoError;
 use crate::signing::{KeyFile, public_key_bytes, verify_signature};
 
@@ -151,6 +151,45 @@ impl AcceptReceipt {
         signature.signature = key.sign_hex(&body)?;
         self.signature = Some(signature);
         Ok(())
+    }
+
+    pub fn verify_with_trust(&self, entry: &TrustEntry) -> Result<(), RepoError> {
+        let signature = self
+            .signature
+            .as_ref()
+            .ok_or_else(|| RepoError::BadHead("回执未签名".to_string()))?;
+        if entry.key_id != signature.key_id {
+            return Err(RepoError::BadHead(format!(
+                "回执签名 key_id {} 与信任记录 {} 不符",
+                signature.key_id, entry.key_id
+            )));
+        }
+        let public = entry
+            .public_key
+            .as_deref()
+            .ok_or_else(|| RepoError::BadHead(format!("回执签名 key {} 没有公钥", entry.key_id)))?;
+        if signature.signed_at_ms < entry.added_at_ms {
+            return Err(RepoError::BadHead(format!(
+                "回执签名时间早于 key {} 加入信任表",
+                entry.key_id
+            )));
+        }
+        if entry
+            .revoked_at_ms
+            .is_some_and(|at| signature.signed_at_ms > at)
+        {
+            return Err(RepoError::BadHead(format!(
+                "回执签名时 key {} 已吊销",
+                entry.key_id
+            )));
+        }
+        if !matches!(entry.role.as_str(), "author" | "auditor" | "release") {
+            return Err(RepoError::BadHead(format!(
+                "回执签名 key {} 的角色不能签判据回执",
+                entry.key_id
+            )));
+        }
+        self.verify_signature(public)
     }
 
     pub fn verify_signature(&self, public: &str) -> Result<(), RepoError> {

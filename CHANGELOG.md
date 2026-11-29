@@ -6,6 +6,10 @@
 ## [Unreleased]
 
 ### Added
+- 回执签名接外部 pin 并进审计：`handoff-verify --accept-key HEX` 用仓外公钥钉住 accept 回执签名，
+  提供 pin 时未签名回执一律判红；不传时仍按包内 `keys.json` 核对指纹/加入时间/吊销/角色。
+  `audit` 也按当前信任表复验带签名回执，坏签名报 `receipt_signature_bad`。新增 3 条 mutation；
+  mutation 登记 466 条。边界：pin 非强制，外部 pin 不携带角色/吊销策略。
 - AcceptReceipt 可选签名：`--verify-accept` 可再配 `--accept-sign-key FILE`，用信任表内
   `author`/`auditor`/`release` key 对回执正文签 Ed25519；签名写进回执对象，回执 id 随签名变化，
   未签回执保持旧格式。`handoff-verify` 对带签名回执复算 key_id 指纹、加入时间、吊销时点与角色，

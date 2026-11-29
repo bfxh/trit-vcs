@@ -44,7 +44,7 @@ pub(crate) fn handoff_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
 }
 
 pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
-    let ids = positionals(args, &["--repo", "--attestation-key"]);
+    let ids = positionals(args, &["--repo", "--attestation-key", "--accept-key"]);
     let Some(package) = ids.first() else {
         return Err(HandoffError::Usage(
             "handoff-verify 需要 <包目录|FILE.tvhp>".to_string(),
@@ -55,8 +55,13 @@ pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
         None => None,
     };
     let attestation_key = flag(args, "--attestation-key");
-    let report =
-        handoff::verify_with_attestation_key(Path::new(package), repo.as_ref(), attestation_key)?;
+    let accept_key = flag(args, "--accept-key");
+    let report = handoff::verify_with_pinned_keys(
+        Path::new(package),
+        repo.as_ref(),
+        attestation_key,
+        accept_key,
+    )?;
     println!(
         "OK 交接包 {}：commit {}，{} 个部件，{} 个被引用对象，包 id {}",
         package,
