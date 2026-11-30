@@ -14,8 +14,8 @@ use serde_json::Value;
 
 use crate::hash::Hash;
 
-/// 追加时的单写者锁：锁文件是 `journal.lock`，与事件日志同目录。
-/// 抢不到就重试一小会儿，仍抢不到报 `Locked`；不静默并发写坏链。
+/// 追加时的单写者锁：`journal.lock` 用 OS 级排他锁，与事件日志同目录。
+/// 抢不到就重试一小会儿，仍抢不到报 `Locked`；进程死由内核释放，残锁文件不再是判据。
 const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCK_RETRY: Duration = Duration::from_millis(5);
 const OPEN_RETRIES: u32 = 400;
@@ -203,7 +203,7 @@ impl Journal {
 }
 
 struct JournalLock {
-    path: PathBuf,
+    _guard: crate::fslock::LockGuard,
 }
 
 /// Windows 上杀毒/索引器偶尔会短暂占住刚写的日志，`append` 打开时给 `AccessDenied`。
@@ -230,23 +230,25 @@ impl JournalLock {
         let path = journal.with_extension("lock");
         let started = std::time::Instant::now();
         loop {
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(_) => return Ok(Self { path }),
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            match crate::fslock::acquire(&path) {
+                Ok(guard) => return Ok(Self { _guard: guard }),
+                Err(crate::fslock::LockError::Locked) => {
                     if lock_timed_out(started) {
                         return Err(JournalError::Locked(path));
                     }
                     std::thread::sleep(LOCK_RETRY);
                 }
-                // Windows 上锁文件的 create_new 也会被扫描器短暂拒绝；这不是"有人持锁"，
+                // Windows 上锁文件也可能被扫描器短暂拒绝；这不是"有人持锁"，
                 // 不能立刻判失败，否则并发追加会被杀毒软件打成假红。
-                Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+                Err(crate::fslock::LockError::Io(err))
+                    if err.kind() == std::io::ErrorKind::PermissionDenied =>
+                {
                     if lock_timed_out(started) {
                         return Err(JournalError::Io(err));
                     }
                     std::thread::sleep(LOCK_RETRY);
                 }
-                Err(err) => return Err(JournalError::Io(err)),
+                Err(crate::fslock::LockError::Io(err)) => return Err(JournalError::Io(err)),
             }
         }
     }
@@ -254,12 +256,6 @@ impl JournalLock {
 
 fn lock_timed_out(started: std::time::Instant) -> bool {
     started.elapsed() >= LOCK_TIMEOUT
-}
-
-impl Drop for JournalLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
 }
 
 #[cfg(test)]
@@ -273,6 +269,18 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir.join("journal.jsonl")
+    }
+
+    #[test]
+    fn stale_lock_file_does_not_block_append() {
+        let path = temp("stale-lock");
+        fs::write(path.with_extension("lock"), b"left by killed process").unwrap();
+        let mut journal = Journal::open(&path).unwrap();
+        journal
+            .append("commit", json!({"tree": "after-crash"}), 1000)
+            .unwrap();
+        assert_eq!(journal.events().len(), 1);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]

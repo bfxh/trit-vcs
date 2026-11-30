@@ -4819,5 +4819,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 日志锁退回靠锁文件存在",
+  "file": "src/fslock.rs",
+  "old": "        .create(true)",
+  "new": "        .create_new(true)",
+  "filter": "stale_lock_file_does_not_block_append",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
