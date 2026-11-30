@@ -75,10 +75,12 @@ pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
         }
         let bytes = fs::read(path)
             .map_err(|err| HandoffError::Usage(format!("读不了 --trust-file {path}: {err}")))?;
-        Some(
+        let parsed = if require_external_trust || require_evidence {
+            handoff::trust_file::parse_external_trust_strict(&bytes)
+        } else {
             handoff::trust_file::parse_external_trust(&bytes)
-                .map_err(|err| HandoffError::Usage(format!("--trust-file {path}: {err}")))?,
-        )
+        };
+        Some(parsed.map_err(|err| HandoffError::Usage(format!("--trust-file {path}: {err}")))?)
     } else {
         None
     };

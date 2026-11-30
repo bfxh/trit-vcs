@@ -1,7 +1,7 @@
 //! `handoff-verify --trust-file` 的外部信任文件格式。
 //!
-//! 新格式是带版本的 `trit-external-trust-v1` 信封；旧的裸 `keys.json` 仍按原样接收，
-//! 但一旦出现 `schema`/`version` 字段，就必须是完整信封，未知 schema/version 直接拒绝。
+//! 新格式是带版本的 `trit-external-trust-v1` 信封；默认路径仍兼容旧的裸 `keys.json`，
+//! 严格入口（`--require-external-trust` / `--require-evidence`）只接受版本化信封。
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -21,11 +21,28 @@ struct ExternalTrustFile {
     trust: TrustStore,
 }
 
-/// 解析外部信任文件字节：版本化信封或旧式裸 `TrustStore`。
+/// 默认解析：版本化信封或旧式裸 `TrustStore`。
 pub fn parse_external_trust(bytes: &[u8]) -> Result<TrustStore, HandoffError> {
-    let value: Value = serde_json::from_slice(bytes)
-        .map_err(|err| HandoffError::Usage(format!("外部信任文件 JSON: {err}")))?;
+    parse_value(parse_json(bytes)?, false)
+}
+
+/// 严格解析：只接受 `trit-external-trust-v1` 信封，旧式裸文件判红。
+pub fn parse_external_trust_strict(bytes: &[u8]) -> Result<TrustStore, HandoffError> {
+    parse_value(parse_json(bytes)?, true)
+}
+
+fn parse_json(bytes: &[u8]) -> Result<Value, HandoffError> {
+    serde_json::from_slice(bytes)
+        .map_err(|err| HandoffError::Usage(format!("外部信任文件 JSON: {err}")))
+}
+
+fn parse_value(value: Value, require_versioned: bool) -> Result<TrustStore, HandoffError> {
     if value.get("schema").is_none() && value.get("version").is_none() {
+        if require_versioned {
+            return Err(HandoffError::Usage(
+                "严格模式要求 trit-external-trust-v1 信封，拒绝旧式裸 keys.json".to_string(),
+            ));
+        }
         return serde_json::from_value(value)
             .map_err(|err| HandoffError::Usage(format!("旧式 keys.json: {err}")));
     }

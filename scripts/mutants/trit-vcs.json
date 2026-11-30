@@ -4779,5 +4779,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 严格信任入口接受旧式裸 keys.json",
+  "file": "src/handoff/trust_file.rs",
+  "old": "        if require_versioned {",
+  "new": "        if false {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 严格入口不启用版本化解析",
+  "file": "src/bin/trit-vcs/handoff_cli.rs",
+  "old": "        let parsed = if require_external_trust || require_evidence {",
+  "new": "        let parsed = if false {",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]
