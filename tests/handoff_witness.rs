@@ -523,10 +523,14 @@ fn handoff_carries_and_verifies_attestation() {
         ])
         .output()
         .unwrap();
+    let legacy_stderr = String::from_utf8_lossy(&cli_required_legacy.stderr);
     assert!(
         !cli_required_legacy.status.success(),
-        "严格入口必须拒绝旧式裸 keys.json：{}",
-        String::from_utf8_lossy(&cli_required_legacy.stderr)
+        "严格入口必须拒绝旧式裸 keys.json：{legacy_stderr}"
+    );
+    assert!(
+        legacy_stderr.contains("handoff_trust_file_bad"),
+        "严格入口拒绝旧裸文件必须报信任文件错误档：{legacy_stderr}"
     );
     let cli_required = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([
@@ -588,10 +592,14 @@ fn handoff_carries_and_verifies_attestation() {
         ])
         .output()
         .unwrap();
+    let bad_schema_stderr = String::from_utf8_lossy(&cli_bad_schema.stderr);
     assert!(
         !cli_bad_schema.status.success(),
-        "未知外部信任 schema 必须判红：{}",
-        String::from_utf8_lossy(&cli_bad_schema.stderr)
+        "未知外部信任 schema 必须判红：{bad_schema_stderr}"
+    );
+    assert!(
+        bad_schema_stderr.contains("handoff_trust_file_bad"),
+        "坏 schema 必须报信任文件错误档：{bad_schema_stderr}"
     );
     let cli_bad_version = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([

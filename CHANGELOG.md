@@ -6,6 +6,9 @@
 ## [Unreleased]
 
 ### Added
+- 外部信任文件错误独立成 `handoff_trust_file_bad`：`--trust-file` 读取失败、JSON 损坏、
+  严格入口拒绝旧裸文件、未知 schema/版本都归这个 kind，不再混进 `handoff_usage`。
+  新增 1 条 mutation；mutation 登记 481 条。
 - 严格信任入口版本化：`--require-external-trust` / `--require-evidence` 现在只接受
   `trit-external-trust-v1` 信封，旧式裸 `keys.json` 在这两个入口直接判红；默认
   `--trust-file` 路径仍兼容裸文件。新增 2 条 mutation；mutation 登记 480 条。
