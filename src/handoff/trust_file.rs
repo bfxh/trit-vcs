@@ -31,34 +31,33 @@ pub fn parse_external_trust_strict(bytes: &[u8]) -> Result<TrustStore, HandoffEr
     parse_value(parse_json(bytes)?, true)
 }
 
+fn bad(msg: impl Into<String>) -> HandoffError {
+    HandoffError::TrustFileBad(msg.into())
+}
+
 fn parse_json(bytes: &[u8]) -> Result<Value, HandoffError> {
-    serde_json::from_slice(bytes)
-        .map_err(|err| HandoffError::Usage(format!("外部信任文件 JSON: {err}")))
+    serde_json::from_slice(bytes).map_err(|err| bad(format!("JSON 解析失败: {err}")))
 }
 
 fn parse_value(value: Value, require_versioned: bool) -> Result<TrustStore, HandoffError> {
     if value.get("schema").is_none() && value.get("version").is_none() {
         if require_versioned {
-            return Err(HandoffError::Usage(
-                "严格模式要求 trit-external-trust-v1 信封，拒绝旧式裸 keys.json".to_string(),
+            return Err(bad(
+                "严格模式要求 trit-external-trust-v1 信封，拒绝旧式裸 keys.json",
             ));
         }
-        return serde_json::from_value(value)
-            .map_err(|err| HandoffError::Usage(format!("旧式 keys.json: {err}")));
+        return serde_json::from_value(value).map_err(|err| bad(format!("旧式 keys.json: {err}")));
     }
-    let file: ExternalTrustFile = serde_json::from_value(value)
-        .map_err(|err| HandoffError::Usage(format!("外部信任文件不是 v1 信封: {err}")))?;
+    let file: ExternalTrustFile =
+        serde_json::from_value(value).map_err(|err| bad(format!("不是完整的 v1 信封: {err}")))?;
     if file.schema != SCHEMA {
-        return Err(HandoffError::Usage(format!(
-            "外部信任文件 schema 不支持: {}（要 {SCHEMA}）",
+        return Err(bad(format!(
+            "schema 不支持: {}（要 {SCHEMA}）",
             file.schema
         )));
     }
     if file.version != VERSION {
-        return Err(HandoffError::Usage(format!(
-            "外部信任文件版本不支持: {}（要 {VERSION}）",
-            file.version
-        )));
+        return Err(bad(format!("版本不支持: {}（要 {VERSION}）", file.version)));
     }
     Ok(file.trust)
 }

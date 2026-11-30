@@ -31,9 +31,7 @@ pub use verify::{
     verify, verify_with_attestation_key, verify_with_pinned_keys, verify_with_required_evidence,
     verify_with_trust_store,
 };
-
 const SCHEMA: u32 = 1;
-
 #[derive(Debug, thiserror::Error)]
 pub enum HandoffError {
     #[error("io: {0}")]
@@ -60,6 +58,8 @@ pub enum HandoffError {
     UnsafePath(String),
     #[error("参数: {0}")]
     Usage(String),
+    #[error("信任文件: {0}")]
+    TrustFileBad(String),
 }
 
 impl Remediable for HandoffError {
@@ -75,6 +75,7 @@ impl Remediable for HandoffError {
             Self::Dangling(_) => "handoff_dangling",
             Self::Commit(_) => "handoff_commit",
             Self::UnsafePath(_) => "handoff_path",
+            Self::TrustFileBad(_) => "handoff_trust_file_bad",
         }
     }
 

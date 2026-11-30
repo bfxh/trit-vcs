@@ -4799,5 +4799,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 外部信任文件错误混进参数错误",
+  "file": "src/handoff/trust_file.rs",
+  "old": "    HandoffError::TrustFileBad(msg.into())",
+  "new": "    HandoffError::Usage(msg.into())",
+  "filter": "handoff_carries_and_verifies_attestation",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "test:handoff_witness"
  }
 ]
