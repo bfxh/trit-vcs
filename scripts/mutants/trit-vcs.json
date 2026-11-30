@@ -4839,5 +4839,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 孤立扫描不把 staged index 当根",
+  "file": "src/audit/orphans.rs",
+  "old": "        trees.push(tree);",
+  "new": "        let _ = tree;",
+  "filter": "staged_index_tree_is_a_root",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 孤立扫描忽略缺失对象",
+  "file": "src/audit/orphans.rs",
+  "old": "        ok: missing.is_empty(),",
+  "new": "        ok: true,",
+  "filter": "reports_missing_ref_target",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]

@@ -45,6 +45,7 @@ pub(crate) fn audit_cmd(args: &[String]) -> ExitCode {
     };
     match sub {
         "status" | "verify" | "reconcile" => status_cmd(&repo, args),
+        "orphans" => orphans_cmd(&repo, args),
         "log" => log_cmd(&repo, args),
         "show" => show_cmd(&repo, args),
         "checkpoint" => checkpoint_cmd(&mut repo, args),
@@ -59,7 +60,7 @@ pub(crate) fn audit_cmd(args: &[String]) -> ExitCode {
         }
         other => {
             eprintln!(
-                "audit 未知子命令：{other}（可用：status / verify / reconcile / log / show / checkpoint / proof / consistency / verify-consistency / anchor / verify-anchor / external-anchor / verify-external-anchor / bundle / verify-bundle）"
+                "audit 未知子命令：{other}（可用：status / verify / reconcile / orphans / log / show / checkpoint / proof / consistency / verify-consistency / anchor / verify-anchor / external-anchor / verify-external-anchor / bundle / verify-bundle）"
             );
             ExitCode::from(2)
         }
@@ -565,6 +566,48 @@ fn checkpoint_cmd(repo: &mut Repo, args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(err) => fail_err(&err, repo.root(), owner, args),
+    }
+}
+
+fn orphans_cmd(repo: &Repo, args: &[String]) -> ExitCode {
+    let report = match audit::orphans::scan(repo) {
+        Ok(report) => report,
+        Err(err) => return fail_audit(&err, repo, args),
+    };
+    if has(args, "--json") {
+        let value = serde_json::to_value(&report).unwrap_or(Value::Null);
+        let code = print_json(value, args);
+        return if report.ok { code } else { ExitCode::FAILURE };
+    }
+    println!(
+        "对象 {} / 可达 {} / 未引用 {}",
+        report.objects, report.reachable, report.unreferenced
+    );
+    for root in &report.roots {
+        println!("  根 {} {}", root.name, root.id);
+    }
+    if !report.missing.is_empty() {
+        eprintln!("  被引用但缺失 {} 个：", report.missing.len());
+        for id in &report.missing {
+            eprintln!("    {id}");
+        }
+    }
+    if !report.unreferenced_ids.is_empty() {
+        println!("  未引用（只读报告，不删除）：");
+        for id in report.unreferenced_ids.iter().take(20) {
+            println!("    {id}");
+        }
+        if report.unreferenced_ids.len() > 20 {
+            println!(
+                "    ……还有 {} 个，用 --json 看全部",
+                report.unreferenced_ids.len() - 20
+            );
+        }
+    }
+    if report.ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 

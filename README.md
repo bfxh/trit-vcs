@@ -333,6 +333,18 @@ trit-vcs audit verify --anchor anchor.json --json
 “只认仓外公钥”的密码学边界，但真实独立性仍取决于外部密钥保管与部署；它不是透明日志、CA 或可信
 时间戳服务。
 
+## 孤立对象只读扫描
+
+```sh
+trit-vcs audit orphans --json
+```
+
+`audit orphans` 从 HEAD、refs 和 staged index 三个根出发，遍历 commit → tree → file_map → chunk，
+并把 commit 的 parents、witness、claim_set、intent.base 算进可达闭包；输出对象总数、可达数、
+`unreferenced_ids` 和被引用但缺失的 `missing`。它**只读、不删除**：未引用只表示“当前这些根到不了”，
+不等于垃圾，可能仍被外部证据或旧分支保留。存在 `missing` 时退出码非零；只有未引用对象时退出码为零，
+便于先评估再决定是否做 GC。
+
 ## 离线审计包 TVAB
 
 ```sh
@@ -374,16 +386,16 @@ trit-vcs sparse --clear     # 清掉索引，退回全量判定
 ```sh
 cargo run --release -p trit-vcs --example vcs_bench -- --central   # 存储 / status / 传输 / 合并 / 中央仓
 cargo run --release -p trit-vcs --example agent_ergonomics         # 被拒负载与预检读数
-cargo test                                                     # 24 个集成测试二进制 / 379 条 crate 测试（2026-11-29 实测，含 MSRV 1.88）
-python scripts/test_surface.py                                 # 11 个单位 / 485 条测试 / 拦 0（2026-12-01 实测）
-python scripts/mutation_check.py --pkg trit-vcs                    # 484 条登记（视图 pin 14 / 见证签名 13 / 检查点外锚 5 / 审计与 CLI/MCP 接线 8 / verify 对账 2 / checkout 强制检出 3 / 请求来源 4 / deny 鉴权绑定 2 / 策略签名 4 / 策略签名角色 2 / 策略阈值多签 5 / 策略角色集合 9 / 策略角色主体 2 / 策略主体计票 9 / 策略角色阈值 11 / 策略变更原因 12 / TVAB 20 / 事务快照恢复 9 / 交接包证据 25 / 跨进程锁 3）
+cargo test                                                     # 25 个集成测试二进制 / 386 条 crate 测试（2026-12-01 实测，含 MSRV 1.88）
+python scripts/test_surface.py                                 # 11 个单位 / 489 条测试 / 拦 0（2026-12-01 实测）
+python scripts/mutation_check.py --pkg trit-vcs                    # 486 条登记（视图 pin 14 / 见证签名 13 / 检查点外锚 5 / 审计与 CLI/MCP 接线 8 / verify 对账 2 / checkout 强制检出 3 / 请求来源 4 / deny 鉴权绑定 2 / 策略签名 4 / 策略签名角色 2 / 策略阈值多签 5 / 策略角色集合 9 / 策略角色主体 2 / 策略主体计票 9 / 策略角色阈值 11 / 策略变更原因 12 / TVAB 20 / 事务快照恢复 9 / 交接包证据 25 / 跨进程锁 3 / 孤立对象扫描 2）
 python scripts/mutation_check.py --pkg scripts/agent_claims.py --pkg scripts/change_policy.py --pkg scripts/ci_integrity.py --pkg scripts/docs_hygiene.py --pkg scripts/module_budget.py --pkg scripts/mutation_check.py --pkg scripts/repo_triage.py --pkg scripts/test_surface.py  # 脚本面 111 条
 ```
 
 最后一条在本仓就能跑（`scripts/mutation_check.py` + `scripts/mutants/` 已随拆分一起搬过来，
 路径口径改成新仓根：`src/…`）。门自身的自测面在镜像仓会 SKIP 掉只对单体仓成立的 7 条夹具，并大声打 SKIP。
 变异登记的口径：每条 = 一个单点文本改动 + 点名的那条测试；测试必须变红，否则算存活。
-430 条 Rust 变异全部声明最小 Cargo 目标，门会拒绝目标不存在
+486 条 Rust 变异全部声明最小 Cargo 目标，门会拒绝目标不存在
 或过滤后零测试的条目，不再为每条变异重编整包。
 
 ## 库面

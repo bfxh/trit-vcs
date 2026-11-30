@@ -96,6 +96,7 @@ fn usage() -> ExitCode {
          trit-vcs explain <提交id> [--techmap FILE] [--json] [--repo PATH]\n  \
          trit-vcs verify [--repo PATH]\n  \
          trit-vcs audit [status|verify|reconcile] [--anchor FILE] [--json] [--repo PATH]\n  \
+         trit-vcs audit orphans [--json] [--repo PATH]\n  \
          trit-vcs audit checkpoint --key-file <私钥文件> --owner <宿主:会话id> [--json] [--repo PATH]\n  \
          trit-vcs audit proof --checkpoint <seq> --event <seq> [--json] [--repo PATH]\n  \
          trit-vcs audit consistency --from <seq> --to <seq> [--out FILE] [--json] [--repo PATH]\n  \

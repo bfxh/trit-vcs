@@ -24,6 +24,7 @@ mod deny_event;
 mod force_event;
 mod key_event;
 mod ops;
+pub mod orphans;
 mod policy_event;
 mod receipt_event;
 mod signature_event;
@@ -67,6 +68,10 @@ pub enum AuditError {
     Repo(#[from] RepoError),
     #[error("事件日志: {0}")]
     Journal(#[from] JournalError),
+    #[error("对象库: {0}")]
+    Store(#[from] crate::store::StoreError),
+    #[error("孤立对象扫描: {0}")]
+    Orphans(String),
 }
 
 pub fn journal_path(repo: &Repo) -> PathBuf {
