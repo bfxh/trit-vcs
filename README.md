@@ -375,7 +375,7 @@ trit-vcs sparse --clear     # 清掉索引，退回全量判定
 cargo run --release -p trit-vcs --example vcs_bench -- --central   # 存储 / status / 传输 / 合并 / 中央仓
 cargo run --release -p trit-vcs --example agent_ergonomics         # 被拒负载与预检读数
 cargo test                                                     # 24 个集成测试二进制 / 379 条 crate 测试（2026-11-29 实测，含 MSRV 1.88）
-python scripts/test_surface.py                                 # 11 个单位 / 484 条测试 / 拦 0（2026-12-01 实测）
+python scripts/test_surface.py                                 # 11 个单位 / 485 条测试 / 拦 0（2026-12-01 实测）
 python scripts/mutation_check.py --pkg trit-vcs                    # 484 条登记（视图 pin 14 / 见证签名 13 / 检查点外锚 5 / 审计与 CLI/MCP 接线 8 / verify 对账 2 / checkout 强制检出 3 / 请求来源 4 / deny 鉴权绑定 2 / 策略签名 4 / 策略签名角色 2 / 策略阈值多签 5 / 策略角色集合 9 / 策略角色主体 2 / 策略主体计票 9 / 策略角色阈值 11 / 策略变更原因 12 / TVAB 20 / 事务快照恢复 9 / 交接包证据 25 / 跨进程锁 3）
 python scripts/mutation_check.py --pkg scripts/agent_claims.py --pkg scripts/change_policy.py --pkg scripts/ci_integrity.py --pkg scripts/docs_hygiene.py --pkg scripts/module_budget.py --pkg scripts/mutation_check.py --pkg scripts/repo_triage.py --pkg scripts/test_surface.py  # 脚本面 111 条
 ```

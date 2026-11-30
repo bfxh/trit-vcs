@@ -6,6 +6,9 @@
 ## [Unreleased]
 
 ### Added
+- 新增 10 进程并发写回归（G5）：`tests/journal_process.rs` 起 10 个真实子进程同时
+  打开并追加同一本 journal，要求 10 条事件、seq 0..9 连续、writer 集合不重；
+  覆盖 OS 级排他锁与“拿锁后按文件长度重读”的组合。测试 485 条、mutation 484 条。
 - 修正 Windows 跨进程锁冲突误报（G5）：`fs2` 抢锁失败在 Windows 返回
   `ERROR_LOCK_VIOLATION`（33），Rust 侧是 `Uncategorized`，原来只认 `WouldBlock`，
   会被降级成 IO 错误。现在 `src/fslock.rs` 把 33 也归 `LockError::Locked`，
