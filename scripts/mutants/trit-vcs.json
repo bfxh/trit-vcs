@@ -4829,5 +4829,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: Windows 锁冲突降级成 IO 错误",
+  "file": "src/fslock.rs",
+  "old": "    err.kind() == std::io::ErrorKind::WouldBlock || err.raw_os_error() == Some(33)",
+  "new": "    err.kind() == std::io::ErrorKind::WouldBlock",
+  "filter": "lock_violation_error_is_reported_as_locked",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
