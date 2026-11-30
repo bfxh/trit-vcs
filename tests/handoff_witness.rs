@@ -517,6 +517,81 @@ fn handoff_carries_and_verifies_attestation() {
         "--require-external-trust 配信任表必须通过：{}",
         String::from_utf8_lossy(&cli_required.stderr)
     );
+    let versioned_trust_file = root.join("external-trust-v1.json");
+    fs::write(
+        &versioned_trust_file,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "schema": "trit-external-trust-v1",
+            "version": 1,
+            "trust": &keys,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let bad_schema_file = root.join("external-trust-bad-schema.json");
+    fs::write(
+        &bad_schema_file,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "schema": "trit-external-trust-v2",
+            "version": 1,
+            "trust": &keys,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let bad_version_file = root.join("external-trust-bad-version.json");
+    fs::write(
+        &bad_version_file,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "schema": "trit-external-trust-v1",
+            "version": 2,
+            "trust": &keys,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let cli_versioned = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--trust-file",
+            versioned_trust_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        cli_versioned.status.success(),
+        "版本化外部信任文件必须能验包：{}",
+        String::from_utf8_lossy(&cli_versioned.stderr)
+    );
+    let cli_bad_schema = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--trust-file",
+            bad_schema_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_bad_schema.status.success(),
+        "未知外部信任 schema 必须判红：{}",
+        String::from_utf8_lossy(&cli_bad_schema.stderr)
+    );
+    let cli_bad_version = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--trust-file",
+            bad_version_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_bad_version.status.success(),
+        "未知外部信任版本必须判红：{}",
+        String::from_utf8_lossy(&cli_bad_version.stderr)
+    );
     assert!(
         handoff::verify_with_required_evidence(&out, None, &keys).is_ok(),
         "带 attestation 与签名回执时严格证据模式必须通过"
@@ -527,7 +602,7 @@ fn handoff_carries_and_verifies_attestation() {
             out.to_str().unwrap(),
             "--require-evidence",
             "--trust-file",
-            trust_file.to_str().unwrap(),
+            versioned_trust_file.to_str().unwrap(),
         ])
         .output()
         .unwrap();

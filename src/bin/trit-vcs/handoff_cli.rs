@@ -7,7 +7,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use trit_vcs::handoff::{self, HandoffError};
-use trit_vcs::keys::TrustStore;
 use trit_vcs::repo::Repo;
 
 use super::{flag, has, positionals, repo_path};
@@ -77,7 +76,7 @@ pub(crate) fn verify_cmd(args: &[String]) -> Result<ExitCode, HandoffError> {
         let bytes = fs::read(path)
             .map_err(|err| HandoffError::Usage(format!("读不了 --trust-file {path}: {err}")))?;
         Some(
-            serde_json::from_slice::<TrustStore>(&bytes)
+            handoff::trust_file::parse_external_trust(&bytes)
                 .map_err(|err| HandoffError::Usage(format!("--trust-file {path}: {err}")))?,
         )
     } else {
