@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ### Added
+- 修正 Windows 跨进程锁冲突误报（G5）：`fs2` 抢锁失败在 Windows 返回
+  `ERROR_LOCK_VIOLATION`（33），Rust 侧是 `Uncategorized`，原来只认 `WouldBlock`，
+  会被降级成 IO 错误。现在 `src/fslock.rs` 把 33 也归 `LockError::Locked`，
+  `claims_locked` / `journal_locked` 与跨进程等待语义一致。新增真实子进程持锁、
+  子进程被 kill 后内核释放锁的回归，以及 Windows 错误映射回归；2 条测试、1 条 mutation；
+  测试 484 条、mutation 登记 484 条。
 - 仓级日志锁 `journal.lock` 改用 OS 级排他锁（G5）：与 `claims.lock` 共用 `src/fslock.rs`，
   进程被 `SIGKILL` 后由内核释放，残留锁文件仍可被下一次 `append` 正常打开；保留原有
   5 秒重试与 Windows `PermissionDenied` 退避；锁文件保留不删。新增 1 条残锁回归、

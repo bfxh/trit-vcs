@@ -17,6 +17,7 @@ pub(crate) struct LockGuard {
     path: PathBuf,
 }
 
+#[derive(Debug)]
 pub(crate) enum LockError {
     Locked,
     Io(std::io::Error),
@@ -39,6 +40,12 @@ impl Drop for LockGuard {
         // 不删锁文件：删掉会让“等着同一 inode 的进程”和“新建 inode 的进程”各持一把锁。
         // 句柄关闭时内核会释放排他锁；锁文件留在盘上只是占位，不再是“有人持锁”的判据。
     }
+}
+
+fn lock_conflict(err: &std::io::Error) -> bool {
+    // Unix 的 flock 抢不到返回 WouldBlock；Windows 的 LockFileEx 返回
+    // ERROR_LOCK_VIOLATION（33），在 Rust 里落成 Uncategorized，不能只认 WouldBlock。
+    err.kind() == std::io::ErrorKind::WouldBlock || err.raw_os_error() == Some(33)
 }
 
 pub(crate) fn acquire(path: &Path) -> Result<LockGuard, LockError> {
@@ -66,7 +73,68 @@ pub(crate) fn acquire(path: &Path) -> Result<LockGuard, LockError> {
             held.insert(path.clone());
             Ok(LockGuard { file, path })
         }
-        Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => Err(LockError::Locked),
+        Err(err) if lock_conflict(&err) => Err(LockError::Locked),
         Err(err) => Err(LockError::Io(err)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn lock_violation_error_is_reported_as_locked() {
+        assert!(lock_conflict(&std::io::Error::from_raw_os_error(33)));
+        assert!(!lock_conflict(&std::io::Error::from_raw_os_error(5)));
+    }
+
+    #[test]
+    fn os_lock_blocks_another_process_and_recovers_after_kill() {
+        if let Ok(child_path) = std::env::var("TRIT_FSLOCK_CHILD") {
+            let guard = acquire(Path::new(&child_path)).unwrap();
+            fs::write(Path::new(&child_path).with_extension("ready"), b"ready").unwrap();
+            std::thread::sleep(Duration::from_secs(30));
+            drop(guard);
+            return;
+        }
+
+        let dir = std::env::temp_dir().join(format!("trit-fslock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lock");
+        let ready = path.with_extension("ready");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "fslock::tests::os_lock_blocks_another_process_and_recovers_after_kill",
+                "--nocapture",
+            ])
+            .env("TRIT_FSLOCK_CHILD", &path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !ready.exists() {
+            if Instant::now() > deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("子进程没有在 10 秒内拿到锁");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        match acquire(&path) {
+            Err(LockError::Locked) => {}
+            Err(err) => panic!("另一个进程持锁时应报 Locked，实际 Io({err:?})"),
+            Ok(_) => panic!("另一个进程持锁时不该拿到锁"),
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(acquire(&path).is_ok(), "子进程被杀后锁必须由内核释放");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
