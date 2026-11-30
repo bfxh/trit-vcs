@@ -6,6 +6,10 @@
 ## [Unreleased]
 
 ### Added
+- 严格信任入口版本化：`--require-external-trust` / `--require-evidence` 现在只接受
+  `trit-external-trust-v1` 信封，旧式裸 `keys.json` 在这两个入口直接判红；默认
+  `--trust-file` 路径仍兼容裸文件。新增 2 条 mutation；mutation 登记 480 条。
+  边界：默认路径仍可收旧式文件，版本化只在严格入口强制。
 - 外部信任文件版本化：`--trust-file` 新增 `trit-external-trust-v1` 信封，字段为
   `schema`、`version`、`trust`；旧式裸 `keys.json` 仍按原样兼容。带 `schema`/`version`
   的文件必须是完整信封，未知 schema/版本或多余字段直接拒绝，避免把别的 JSON 当信任表。

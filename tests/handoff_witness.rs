@@ -475,6 +475,17 @@ fn handoff_carries_and_verifies_attestation() {
         "外部信任表里签名时已吊销必须判红"
     );
     let trust_file = root.join(".tritvcs").join("keys.json");
+    let versioned_trust_file = root.join("external-trust-v1.json");
+    fs::write(
+        &versioned_trust_file,
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "schema": "trit-external-trust-v1",
+            "version": 1,
+            "trust": &keys,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
     let cli_trust = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([
             "handoff-verify",
@@ -502,7 +513,7 @@ fn handoff_carries_and_verifies_attestation() {
         "--require-external-trust 缺信任表必须判红：{}",
         String::from_utf8_lossy(&cli_required_missing.stderr)
     );
-    let cli_required = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+    let cli_required_legacy = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([
             "handoff-verify",
             out.to_str().unwrap(),
@@ -513,21 +524,25 @@ fn handoff_carries_and_verifies_attestation() {
         .output()
         .unwrap();
     assert!(
+        !cli_required_legacy.status.success(),
+        "严格入口必须拒绝旧式裸 keys.json：{}",
+        String::from_utf8_lossy(&cli_required_legacy.stderr)
+    );
+    let cli_required = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--require-external-trust",
+            "--trust-file",
+            versioned_trust_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
         cli_required.status.success(),
-        "--require-external-trust 配信任表必须通过：{}",
+        "--require-external-trust 配版本化信任表必须通过：{}",
         String::from_utf8_lossy(&cli_required.stderr)
     );
-    let versioned_trust_file = root.join("external-trust-v1.json");
-    fs::write(
-        &versioned_trust_file,
-        serde_json::to_vec_pretty(&serde_json::json!({
-            "schema": "trit-external-trust-v1",
-            "version": 1,
-            "trust": &keys,
-        }))
-        .unwrap(),
-    )
-    .unwrap();
     let bad_schema_file = root.join("external-trust-bad-schema.json");
     fs::write(
         &bad_schema_file,
@@ -610,6 +625,21 @@ fn handoff_carries_and_verifies_attestation() {
         cli_evidence.status.success(),
         "--require-evidence 配信任表必须通过：{}",
         String::from_utf8_lossy(&cli_evidence.stderr)
+    );
+    let cli_evidence_legacy = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
+        .args([
+            "handoff-verify",
+            out.to_str().unwrap(),
+            "--require-evidence",
+            "--trust-file",
+            trust_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        !cli_evidence_legacy.status.success(),
+        "严格证据模式必须拒绝旧式裸 keys.json：{}",
+        String::from_utf8_lossy(&cli_evidence_legacy.stderr)
     );
     let cli_evidence_missing_trust = Command::new(env!("CARGO_BIN_EXE_trit-vcs"))
         .args([
