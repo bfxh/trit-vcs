@@ -26,6 +26,7 @@ pub mod checkpoint;
 pub mod chunk;
 pub mod claims;
 pub mod delta;
+mod fslock;
 pub mod gate;
 pub mod git_bridge;
 pub mod handoff;

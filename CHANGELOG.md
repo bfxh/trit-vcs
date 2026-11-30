@@ -6,6 +6,11 @@
 ## [Unreleased]
 
 ### Added
+- 跨进程状态锁改用 OS 级排他锁（G5）：`claims.lock` 不再靠 `create_new` 的文件存在表示持锁，
+  改用 `fs2` 排他锁；进程被 `SIGKILL` 后由内核释放，残留锁文件仍可被下一次写正常打开。
+  另加进程内路径表，防止 Windows 同进程两个句柄同时拿到锁；锁文件保留不删，避免
+  “旧 inode 等待者”和“新建 inode 写者”各持一把锁。新增 1 条残锁回归、1 条 mutation；
+  测试 481 条、mutation 登记 482 条。`journal.lock` 的同类迁移另开 PR。
 - 外部信任文件错误独立成 `handoff_trust_file_bad`：`--trust-file` 读取失败、JSON 损坏、
   严格入口拒绝旧裸文件、未知 schema/版本都归这个 kind，不再混进 `handoff_usage`。
   新增 1 条 mutation；mutation 登记 481 条。

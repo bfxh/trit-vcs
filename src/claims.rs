@@ -4,11 +4,11 @@
 //! 这里把账放进中央仓（`.tritvcs/claims.json`），`claims add/release/list` 直接改它，
 //! 每次改动追加进中央仓的哈希链（`claim_add` / `claim_release`），事后能复核。
 //!
-//! 并发口径：账本用 `claims.lock`（`create_new`）做单写者；抢不到就报 `claims_locked`，
-//! 不静默覆盖。读（`list` / `export`）不加锁：写是先写临时文件再原子改名，
-//! 读到旧版本最多是"晚一拍"，不会读到半截 JSON。
+//! 并发口径：账本用 `claims.lock` 做单写者；锁是操作系统级排他锁，进程退出（包括被
+//! `SIGKILL`）由内核释放，抢不到就报 `claims_locked`，不静默覆盖。读（`list` / `export`）
+//! 不加锁：写是先写临时文件再原子改名，读到旧版本最多是"晚一拍"，不会读到半截 JSON。
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -532,25 +532,16 @@ fn finish_claim(
     Ok(())
 }
 
-pub(crate) struct LockGuard {
-    path: PathBuf,
-}
-
-impl Drop for LockGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
-}
+pub(crate) use crate::fslock::LockGuard;
 
 pub(crate) fn lock(central: &Path) -> Result<LockGuard, ClaimsError> {
     let path = central.join(DIR).join(LOCK);
-    fs::create_dir_all(path.parent().expect("锁路径一定有父目录"))?;
-    match OpenOptions::new().write(true).create_new(true).open(&path) {
-        Ok(_) => Ok(LockGuard { path }),
-        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+    match crate::fslock::acquire(&path) {
+        Ok(guard) => Ok(guard),
+        Err(crate::fslock::LockError::Locked) => {
             Err(ClaimsError::Locked(path.display().to_string()))
         }
-        Err(err) => Err(ClaimsError::Io(err)),
+        Err(crate::fslock::LockError::Io(err)) => Err(ClaimsError::Io(err)),
     }
 }
 
@@ -675,6 +666,23 @@ mod tests {
             list(&central, 100, false).unwrap().len(),
             1,
             "只有归一后的那条路径能写进账本"
+        );
+    }
+
+    #[test]
+    fn stale_lock_file_from_crash_does_not_block_next_writer() {
+        let central = temp("stale-lock");
+        fs::create_dir_all(central.join(DIR)).unwrap();
+        fs::write(central.join(DIR).join(LOCK), b"left by killed process").unwrap();
+        let guard = lock(&central).unwrap();
+        assert!(
+            matches!(lock(&central), Err(ClaimsError::Locked(_))),
+            "活着的持锁进程仍必须挡住第二个写者"
+        );
+        drop(guard);
+        assert!(
+            lock(&central).is_ok(),
+            "崩溃留下的锁文件不能永久挡住下一个写者"
         );
     }
 

@@ -4809,5 +4809,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "test:handoff_witness"
+ },
+ {
+  "name": "vcs: 状态锁退回靠锁文件存在",
+  "file": "src/fslock.rs",
+  "old": "        .create(true)",
+  "new": "        .create_new(true)",
+  "filter": "stale_lock_file_from_crash_does_not_block_next_writer",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
