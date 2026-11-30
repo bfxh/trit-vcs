@@ -24,6 +24,7 @@ use crate::store::StoreError;
 use crate::worktree::{Change, Kind, WorktreeError};
 mod evidence;
 mod receipts;
+pub mod trust_file;
 mod verify;
 
 pub use verify::{

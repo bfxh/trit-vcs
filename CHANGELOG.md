@@ -6,6 +6,10 @@
 ## [Unreleased]
 
 ### Added
+- 外部信任文件版本化：`--trust-file` 新增 `trit-external-trust-v1` 信封，字段为
+  `schema`、`version`、`trust`；旧式裸 `keys.json` 仍按原样兼容。带 `schema`/`version`
+  的文件必须是完整信封，未知 schema/版本或多余字段直接拒绝，避免把别的 JSON 当信任表。
+  新增 2 条 mutation；mutation 登记 478 条。边界：裸 `keys.json` 仍没有版本标记。
 - 严格证据完整性：`handoff-verify --require-evidence` 必须同时给 `--trust-file FILE`，并要求包内
   同时带 `attestation` 与 `accept-receipt`；回执必须带签名，签名、角色与吊销都按外部信任表核对。
   缺 attestation 或缺回执分别判红，避免“外部信任表有了、证据被整段省掉仍通过”。新增库函数
