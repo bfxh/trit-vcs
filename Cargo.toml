@@ -25,6 +25,8 @@ blake3 = "1.5"
 flate2 = "1.0"
 ed25519-dalek = "3.0.0"
 getrandom = "0.3"
+# OS 级文件锁：进程被 SIGKILL 后由内核释放，不再靠“锁文件存在”表示持锁。
+fs2 = "0.4"
 
 [[example]]
 name = "vcs_bench"

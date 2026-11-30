@@ -183,7 +183,7 @@ trit-vcs policy set --owner qoder:admin --require-signed-claims
 
 - `add` 只写合法路径（相对、无 `..`，反斜杠归一成 `/`）；别的 owner 在效且相交 ⇒ `claims_conflict` 并点名。
 - 同一 id + 同一 owner 是续期；同一 id 换 owner ⇒ `claims_id_taken`；`release` 只有 owner 本人能做。
-- 单写者：`claims.lock`（`create_new`），抢不到报 `claims_locked`，不静默覆盖。
+- 单写者：`claims.lock` 是操作系统级排他锁（锁文件保留），抢不到报 `claims_locked`；进程退出（包括被 `SIGKILL`）由内核释放，残留下来的锁文件不再是“有人持锁”的判据。`journal.lock` 仍走原来的 `create_new` 单写者链。
 - `--sign-key` 要求钥匙在操作开始前已经由 `key add/rotate` 写入信任表、principal 等于 owner、
   角色为 `author`，且从 `op_begin` 到成功 `op_result` 之间没有被吊销或轮换；签名绑定
   `op_begin` 哈希、完整 `ClaimSpec`、认领事件的实际操作前后状态、key_id/principal/owner 和签名时间，
@@ -375,8 +375,8 @@ trit-vcs sparse --clear     # 清掉索引，退回全量判定
 cargo run --release -p trit-vcs --example vcs_bench -- --central   # 存储 / status / 传输 / 合并 / 中央仓
 cargo run --release -p trit-vcs --example agent_ergonomics         # 被拒负载与预检读数
 cargo test                                                     # 24 个集成测试二进制 / 379 条 crate 测试（2026-11-29 实测，含 MSRV 1.88）
-python scripts/test_surface.py                                 # 11 个单位 / 480 条测试 / 拦 0（2026-11-29 实测）
-python scripts/mutation_check.py --pkg trit-vcs                    # 481 条登记（视图 pin 14 / 见证签名 13 / 检查点外锚 5 / 审计与 CLI/MCP 接线 8 / verify 对账 2 / checkout 强制检出 3 / 请求来源 4 / deny 鉴权绑定 2 / 策略签名 4 / 策略签名角色 2 / 策略阈值多签 5 / 策略角色集合 9 / 策略角色主体 2 / 策略主体计票 9 / 策略角色阈值 11 / 策略变更原因 12 / TVAB 20 / 事务快照恢复 9 / 交接包证据 25）
+python scripts/test_surface.py                                 # 11 个单位 / 481 条测试 / 拦 0（2026-11-30 实测）
+python scripts/mutation_check.py --pkg trit-vcs                    # 482 条登记（视图 pin 14 / 见证签名 13 / 检查点外锚 5 / 审计与 CLI/MCP 接线 8 / verify 对账 2 / checkout 强制检出 3 / 请求来源 4 / deny 鉴权绑定 2 / 策略签名 4 / 策略签名角色 2 / 策略阈值多签 5 / 策略角色集合 9 / 策略角色主体 2 / 策略主体计票 9 / 策略角色阈值 11 / 策略变更原因 12 / TVAB 20 / 事务快照恢复 9 / 交接包证据 25 / 跨进程锁 1）
 python scripts/mutation_check.py --pkg scripts/agent_claims.py --pkg scripts/change_policy.py --pkg scripts/ci_integrity.py --pkg scripts/docs_hygiene.py --pkg scripts/module_budget.py --pkg scripts/mutation_check.py --pkg scripts/repo_triage.py --pkg scripts/test_surface.py  # 脚本面 111 条
 ```
 
