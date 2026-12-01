@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- 修复 Windows 盘符路径逃逸（#60）：`safe_join` 改用 `Path::components`，拒绝
+  `Prefix`/`RootDir`/`ParentDir` 以及含 `:` 的路径段，覆盖盘符加正斜杠、
+  盘符加反斜杠、盘符相对路径和 NTFS 流式文件名；`checkout` 与 `materialize`
+  共用这一入口。新增 1 条路径逃逸回归、1 条 mutation；测试 495 条、
+  mutation 492 条。
+
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的
   stage/commit/ref/adopt/pull/publish/signature/force/checkout/merge 事件、accept/attestation

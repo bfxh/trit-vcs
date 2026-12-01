@@ -4909,5 +4909,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 工作树不拒绝盘符和冒号路径段",
+  "file": "src/worktree.rs",
+  "old": "            Component::Normal(part) => part.to_string_lossy().contains(':'),",
+  "new": "            Component::Normal(_) => false,",
+  "filter": "checkout_rejects_drive_prefixed_paths",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
