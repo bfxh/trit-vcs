@@ -40,7 +40,7 @@ Git / GitHub / in-toto / Sigstore 分别有其中一两项，但它们不在同�
 | 能力 | 入口 | 事实 |
 |---|---|---|
 | 日志对账 | `audit status` / `audit verify` / `audit reconcile` | 比对日志文件是否存在/可读、HEAD、refs、对象闭包、`claim_set`、`accept` 回执、`op_begin/op_result` 配对、最新 `state_after`；`open_ops` 单独报 |
-| 孤立对象只读扫描 | `audit orphans` | 从 HEAD、refs、staged index 出发遍历 commit → tree → file_map → chunk，并把 commit 的 parents、witness、claim_set、intent.base 算入可达闭包；输出对象总数、可达数、`unreferenced_ids` 与 `missing`。只读不删除；有缺失对象退出码非零，只有未引用对象时为零。未引用只表示当前这些根到不了，不等于垃圾 |
+| 孤立对象只读扫描 | `audit orphans` | 从 HEAD、refs、staged index，以及 journal 的 stage/commit/ref/adopt/pull/publish/signature/force/checkout/merge 事件和 accept/attestation sidecar 出发遍历 commit → tree → file_map → chunk，并把 commit 的 parents、witness、claim_set、intent.base、回执/attestation 的树与基线算入可达闭包；delta 块沿 pack 偏移保留 base 块；输出对象总数、可达数、`unreferenced_ids` 与 `missing`。只读不删除；有缺失对象退出码非零，只有未引用对象时为零。未引用只表示当前这些根到不了，不等于垃圾 |
 | 状态摘要 | `Repo::state_digest` | HEAD + refs + index + policy 原始字节 + claims 原始字节；存在 `keys.json` 时再加 keyset 原始字节；canonical JSON 后 BLAKE3；不把 journal 算进去，避免循环自证 |
 | 共享状态锁 | `claims.lock` / `Repo::lock_state` | 认领、策略、信任表 add/revoke/rotate、提交签名、检查点、普通仓库状态写（stage/commit/ref/adopt）、中央仓 publish/pull、merge、公开 `append_audit`/`begin_operation`/`finish_operation` 和独立审计事件写入共用一把跨进程锁；锁是 `fs2` OS 级排他锁（锁文件保留占位，进程死由内核释放；Windows 的 `ERROR_LOCK_VIOLATION`（33）也归为 `Locked`），进程内再叠路径表防 Windows 同进程重入；已持锁的内部调用走显式 `*_locked` 核心，不递归抢锁。提交预检与写入不分开抢锁，快进检查、物化、ref/HEAD/索引更新与事件追加在同一临界区内；拿不到锁明确报 `state_locked`，不手删锁文件、不静默覆盖，也不与账本写入并发撕裂状态摘要或错开检查点前缀 |
 | 单写者链 | `Journal::append` | `journal.lock` 用同一套 OS 级排他锁并保留 5 秒重试；Windows 冲突按 33 识别成 `Locked`；拿锁后按文件长度决定是否重读，避免两个进程拿同一个 `seq`；崩溃留下的锁文件不再是持锁判据 |
@@ -133,7 +133,7 @@ Git / GitHub / in-toto / Sigstore 分别有其中一两项，但它们不在同�
 
 2. **`set_ref` 先 `fs::write` 再 `journal.append`。**
    两次系统调用之间崩溃，ref 已经动了，账上却没有这一笔。审计日志不是写前日志（WAL）。
-   **现在**：`op_begin/op_result` 已落到 `stage/commit/ref/adopt/claim_*` 等路径；操作前另把状态文件快照到 `.tritvcs/txn/`，下一次持锁写会把无 `op_result` 的操作回滚到 `state_before` 并补 `recovered` 收口；状态恢复校验通过后，再按快照里的 pack/index 水位截掉本次操作新增的对象。普通 `put_chunk` 另持 `TailGuard`，索引追加失败时由 `Drop` 截回写前尾部；失败收口时若 body 没改状态、也没追加事件，再按事务水位回收它写入的对象；`init` 也改成先在 `.tritvcs.init` 建好再原子改名。仍有的边界：只读打开不恢复；恢复前 `verify`/`audit` 会因 `txn_pending` 判红；工作树不在快照范围；状态已变或已追加事件的失败不做回滚；只回收崩溃/失败操作追加的尾部。历史已索引但不可达的孤立对象已有只读 `audit orphans` 扫描（从 HEAD/refs/staged index 算可达闭包，不删除），但真正的历史 GC 仍未实现。
+   **现在**：`op_begin/op_result` 已落到 `stage/commit/ref/adopt/claim_*` 等路径；操作前另把状态文件快照到 `.tritvcs/txn/`，下一次持锁写会把无 `op_result` 的操作回滚到 `state_before` 并补 `recovered` 收口；状态恢复校验通过后，再按快照里的 pack/index 水位截掉本次操作新增的对象。普通 `put_chunk` 另持 `TailGuard`，索引追加失败时由 `Drop` 截回写前尾部；失败收口时若 body 没改状态、也没追加事件，再按事务水位回收它写入的对象；`init` 也改成先在 `.tritvcs.init` 建好再原子改名。仍有的边界：只读打开不恢复；恢复前 `verify`/`audit` 会因 `txn_pending` 判红；工作树不在快照范围；状态已变或已追加事件的失败不做回滚；只回收崩溃/失败操作追加的尾部。历史已索引但不可达的孤立对象已有只读 `audit orphans` 扫描（从 HEAD/refs/index、历史事件与 accept/attestation sidecar 算可达闭包，delta 块保留 base 块，不删除），但真正的历史 GC 仍未实现。
 
 3. **认领事件只记 `paths.len()`。**
    旧事件里审计员只看到“某个 owner 认领了 3 条路径”，看不到是哪 3 条，也看不到当时的账本摘要；TTL 到期后，原始条目可能被清掉。
@@ -461,7 +461,7 @@ trit-vcs audit verify --deep --anchor ./anchors/latest.json --json
 trit-vcs audit log --kind denied --actor qoder:s1 --path src --from-seq 100 --json
 trit-vcs audit show 42 --json
 
-# 只读扫孤立对象：只报告当前 HEAD/refs/index 到不了的对象，不删除
+# 只读扫孤立对象：报告当前状态/历史事件到不了的对象，不删除
 trit-vcs audit orphans --json
 
 # 给第三方 inclusion proof（叶下标、兄弟路径由 audit proof 重算）

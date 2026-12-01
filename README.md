@@ -339,11 +339,12 @@ trit-vcs audit verify --anchor anchor.json --json
 trit-vcs audit orphans --json
 ```
 
-`audit orphans` 从 HEAD、refs 和 staged index 三个根出发，遍历 commit → tree → file_map → chunk，
-并把 commit 的 parents、witness、claim_set、intent.base 算进可达闭包；输出对象总数、可达数、
-`unreferenced_ids` 和被引用但缺失的 `missing`。它**只读、不删除**：未引用只表示“当前这些根到不了”，
-不等于垃圾，可能仍被外部证据或旧分支保留。存在 `missing` 时退出码非零；只有未引用对象时退出码为零，
-便于先评估再决定是否做 GC。
+`audit orphans` 从 HEAD、refs、staged index，以及 journal 里的 stage/commit/ref/adopt/pull/publish/
+signature/force/checkout/merge 事件和 accept/attestation sidecar 出发，遍历 commit → tree → file_map → chunk，
+并把 commit 的 parents、witness、claim_set、intent.base、回执/attestation 的树与基线算进可达闭包；delta 块还会
+沿 pack 偏移反查并保留它们的 base 块。输出对象总数、可达数、`unreferenced_ids` 和被引用但缺失的 `missing`。
+它**只读、不删除**：未引用只表示“当前这些根到不了”，不等于垃圾，可能仍被外部证据或旧分支保留。存在
+`missing` 时退出码非零；只有未引用对象时退出码为零，便于先评估再决定是否做 GC。
 
 ## 离线审计包 TVAB
 

@@ -4843,8 +4843,8 @@
  {
   "name": "vcs: 孤立扫描不把 staged index 当根",
   "file": "src/audit/orphans.rs",
-  "old": "        trees.push(tree);",
-  "new": "        let _ = tree;",
+  "old": "            name: \"index\".to_string(),\n            id: index.tree,\n        });\n        trees.push(tree);",
+  "new": "            name: \"index\".to_string(),\n            id: index.tree,\n        });\n        let _ = tree;",
   "filter": "staged_index_tree_is_a_root",
   "pkg": "trit-vcs",
   "runner": "cargo",
@@ -4863,9 +4863,49 @@
  {
   "name": "vcs: 孤立扫描把 intent.base 当提交",
   "file": "src/audit/orphans.rs",
-  "old": "                    trees.push(base);",
-  "new": "                    commits.push(base);",
+  "old": "                if let Some(base) = commit.intent.as_ref().and_then(|intent| intent.base) {\n                    trees.push(base);",
+  "new": "                if let Some(base) = commit.intent.as_ref().and_then(|intent| intent.base) {\n                    commits.push(base);",
   "filter": "intent_base_is_a_tree_not_a_commit",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 孤立扫描忽略 accept 回执根",
+  "file": "src/audit/orphans.rs",
+  "old": "                    receipts.push(receipt);",
+  "new": "                    let _ = receipt;",
+  "filter": "accept_receipt_in_journal_is_a_retention_root",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 孤立扫描忽略 attestation 根",
+  "file": "src/audit/orphans.rs",
+  "old": "                    attestations.push(attestation);",
+  "new": "                    let _ = attestation;",
+  "filter": "attestation_in_journal_is_a_retention_root",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 孤立扫描不沿 delta 边标记 base 块",
+  "file": "src/audit/orphans.rs",
+  "old": "        id = *base;",
+  "new": "        let _ = base;",
+  "filter": "delta_base_of_reachable_chunk_is_retained",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: delta 边不指向 base 块",
+  "file": "src/store/delta.rs",
+  "old": "                edges.insert(*hash, *base);",
+  "new": "                let _ = base;",
+  "filter": "delta_edges_point_from_new_chunk_to_base_chunk",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"

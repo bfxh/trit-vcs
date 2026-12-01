@@ -6,6 +6,11 @@
 ## [Unreleased]
 
 ### Added
+- 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的
+  stage/commit/ref/adopt/pull/publish/signature/force/checkout/merge 事件、accept/attestation
+  sidecar 的树与基线算入可达闭包；delta 块沿 pack 偏移反查并保留 base 块。避免把回执树、
+  attestation 的 witness、只被历史事件引用的对象和仍在支撑新 delta 块的旧块误报为孤立对象。
+  新增 4 条测试、4 条 mutation；测试 494 条、mutation 491 条。
 - 新增只读孤立对象扫描（G5 前置）：`trit-vcs audit orphans [--json]` 从 HEAD、refs、
   staged index 出发遍历 commit → tree → file_map → chunk，并把 parents、witness、
   claim_set、intent.base 算入可达闭包；输出对象总数、可达数、`unreferenced_ids` 与
