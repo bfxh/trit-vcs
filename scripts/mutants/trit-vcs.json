@@ -4919,5 +4919,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 文件映射不校验 size 与块长度和",
+  "file": "src/store/file.rs",
+  "old": "    if total != map.size {",
+  "new": "    if total == map.size {",
+  "filter": "file_map_size_must_match_chunk_bytes",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 文件映射不拒绝平台边界外的 size",
+  "file": "src/store/file.rs",
+  "old": "    if map.size > isize::MAX as u64 {",
+  "new": "    if false && map.size > isize::MAX as u64 {",
+  "filter": "file_map_size_over_platform_bound_is_rejected",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]

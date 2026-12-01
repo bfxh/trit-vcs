@@ -11,6 +11,11 @@
   盘符加反斜杠、盘符相对路径和 NTFS 流式文件名；`checkout` 与 `materialize`
   共用这一入口。新增 1 条路径逃逸回归、1 条 mutation；测试 495 条、
   mutation 492 条。
+- 修复 `Store::get_file` 按 `FileMap.size` 直接预分配导致的 capacity overflow（#64）：
+  不再按声明值预留容量，先拒绝超过平台 `isize::MAX` 的 size，逐块读取并累加实际
+  长度，要求最终等于 `size`；每块增长改用 `try_reserve`，分配失败返回 `BadMap`
+  而不是 panic。还原逻辑拆到 `src/store/file.rs`，`src/store.rs` 保持模块预算内。
+  新增 2 条测试、2 条 mutation；测试 497 条、mutation 494 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的

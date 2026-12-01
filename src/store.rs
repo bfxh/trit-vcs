@@ -76,6 +76,7 @@ pub enum StoreError {
 }
 
 mod delta;
+mod file;
 mod gc;
 pub(crate) use gc::ObjectWatermark;
 
@@ -398,12 +399,7 @@ impl Store {
     }
 
     pub fn get_file(&self, id: &Hash) -> Result<Vec<u8>, StoreError> {
-        let map = self.file_map(id)?;
-        let mut out = Vec::with_capacity(map.size as usize);
-        for chunk in &map.chunks {
-            out.extend_from_slice(&self.get_chunk(chunk)?);
-        }
-        Ok(out)
+        file::get_file(self, id)
     }
 
     pub fn stats(&self) -> Result<Stats, StoreError> {
