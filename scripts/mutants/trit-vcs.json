@@ -4915,7 +4915,7 @@
   "file": "src/worktree.rs",
   "old": "            Component::Normal(part) => part.to_string_lossy().contains(':'),",
   "new": "            Component::Normal(_) => false,",
-  "filter": "checkout_rejects_path_escape",
+  "filter": "checkout_rejects_drive_prefixed_paths",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"

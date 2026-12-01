@@ -574,11 +574,21 @@ mod tests {
     fn checkout_rejects_path_escape() {
         assert!(safe_join(Path::new("/repo"), "../escape").is_err());
         assert!(safe_join(Path::new("/repo"), "/abs").is_err());
+        assert!(safe_join(Path::new("/repo"), "ok/inside").is_ok());
+    }
+
+    #[test]
+    fn checkout_rejects_drive_prefixed_paths() {
         // Windows 盘符/UNC 前缀在 Unix 上也不能只当普通相对路径；同一个树会跨平台检出。
-        assert!(safe_join(Path::new("/repo"), "C:/Users/victim.txt").is_err());
-        assert!(safe_join(Path::new("/repo"), r"C:\Users\victim.txt").is_err());
-        assert!(safe_join(Path::new("/repo"), "C:relative.txt").is_err());
-        assert!(safe_join(Path::new("/repo"), "dir/name:stream").is_err());
+        for rel in [
+            "C:/Users/victim.txt",
+            r"C:\Users\victim.txt",
+            "C:relative.txt",
+            "//server/share/victim.txt",
+            "dir/name:stream",
+        ] {
+            assert!(safe_join(Path::new("/repo"), rel).is_err(), "{rel}");
+        }
         assert!(safe_join(Path::new("/repo"), "ok/inside").is_ok());
     }
 
