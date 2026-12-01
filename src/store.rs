@@ -75,6 +75,7 @@ pub enum StoreError {
     BadWatermark(String),
 }
 
+mod delta;
 mod gc;
 pub(crate) use gc::ObjectWatermark;
 
