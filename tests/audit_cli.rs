@@ -85,6 +85,25 @@ fn seed_commit(root: &Path) {
 }
 
 #[test]
+fn orphans_reports_zero_on_a_clean_repo() {
+    let root = temp("orphans");
+    seed_commit(&root);
+    let out = run(&root, &["audit", "orphans", "--json"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["unreferenced"], 0);
+    assert_eq!(value["missing"].as_array().unwrap().len(), 0);
+    assert!(
+        value["roots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|root| root["name"] == "HEAD")
+    );
+}
+
+#[test]
 fn clean_repo_is_l2_and_log_is_readable() {
     let root = temp("clean");
     seed_commit(&root);

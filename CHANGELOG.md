@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ### Added
+- 新增只读孤立对象扫描（G5 前置）：`trit-vcs audit orphans [--json]` 从 HEAD、refs、
+  staged index 出发遍历 commit → tree → file_map → chunk，并把 parents、witness、
+  claim_set、intent.base 算入可达闭包；输出对象总数、可达数、`unreferenced_ids` 与
+  `missing`。只读不删除；存在缺失对象时退出码非零，只有未引用对象时为零，避免把
+  “当前根到不了”直接当成垃圾。新增 5 条测试、3 条 mutation；测试 490 条、
+  mutation 487 条。
 - 新增 10 进程并发写回归（G5）：`tests/journal_process.rs` 起 10 个真实子进程同时
   打开并追加同一本 journal，要求 10 条事件、seq 0..9 连续、writer 集合不重；
   覆盖 OS 级排他锁与“拿锁后按文件长度重读”的组合。测试 485 条、mutation 484 条。

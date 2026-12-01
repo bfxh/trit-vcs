@@ -65,6 +65,8 @@ impl BundleError {
             Self::Audit(AuditError::Io(_)) => "audit_bundle_io",
             Self::Audit(AuditError::Repo(_)) => "audit_bundle_repo",
             Self::Audit(AuditError::Journal(_)) => "audit_bundle_journal",
+            Self::Audit(AuditError::Store(_)) => "audit_bundle_store",
+            Self::Audit(AuditError::Orphans(_)) => "audit_bundle_orphans",
             Self::Anchor(err) => err.kind(),
             Self::Invalid { kind, .. } => kind,
         }
