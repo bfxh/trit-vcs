@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -422,9 +422,19 @@ pub fn diff(repo: &Repo, a: &Hash, b: &Hash) -> Result<Vec<Change>, WorktreeErro
 }
 
 /// 防路径穿越：树里的路径只能是仓库内的相对路径。
-/// 树里的路径必须是仓库内相对路径：绝对路径、`..`、空段一律拒绝。
+/// 绝对路径、`..`、空段、Windows 盘符/UNC 前缀和含 `:` 的段一律拒绝。
+/// 盘符在 Unix 上只是普通文件名，但同一个树可能在 Windows 上检出，所以按最严口径校验。
 fn is_unsafe(rel: &str) -> bool {
-    rel.starts_with('/') || rel.split('/').any(|part| part == ".." || part.is_empty())
+    if rel.is_empty() || rel.split('/').any(|part| part.is_empty()) {
+        return true;
+    }
+    Path::new(rel)
+        .components()
+        .any(|component| match component {
+            Component::Normal(part) => part.to_string_lossy().contains(':'),
+            Component::CurDir => false,
+            _ => true,
+        })
 }
 
 fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, WorktreeError> {
@@ -564,6 +574,11 @@ mod tests {
     fn checkout_rejects_path_escape() {
         assert!(safe_join(Path::new("/repo"), "../escape").is_err());
         assert!(safe_join(Path::new("/repo"), "/abs").is_err());
+        // Windows 盘符/UNC 前缀在 Unix 上也不能只当普通相对路径；同一个树会跨平台检出。
+        assert!(safe_join(Path::new("/repo"), "C:/Users/victim.txt").is_err());
+        assert!(safe_join(Path::new("/repo"), r"C:\Users\victim.txt").is_err());
+        assert!(safe_join(Path::new("/repo"), "C:relative.txt").is_err());
+        assert!(safe_join(Path::new("/repo"), "dir/name:stream").is_err());
         assert!(safe_join(Path::new("/repo"), "ok/inside").is_ok());
     }
 
