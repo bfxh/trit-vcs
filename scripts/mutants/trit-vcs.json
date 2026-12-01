@@ -4859,5 +4859,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 孤立扫描把 intent.base 当提交",
+  "file": "src/audit/orphans.rs",
+  "old": "                    trees.push(base);",
+  "new": "                    commits.push(base);",
+  "filter": "intent_base_is_a_tree_not_a_commit",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]

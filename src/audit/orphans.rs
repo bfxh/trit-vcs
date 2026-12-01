@@ -94,8 +94,8 @@ pub fn scan(repo: &Repo) -> Result<OrphansReport, AuditError> {
                 if let Some(claim_set) = commit.claim_set {
                     mark_ref(claim_set, store, &mut referenced, &mut missing);
                 }
-                if let Some(base) = commit.intent.and_then(|intent| intent.base) {
-                    commits.push(base);
+                if let Some(base) = commit.intent.as_ref().and_then(|intent| intent.base) {
+                    trees.push(base);
                 }
             }
             Err(StoreError::Missing(_)) => {
@@ -158,6 +158,7 @@ mod tests {
 
     use super::*;
     use crate::gate::ClaimSpec;
+    use crate::model::Intent;
     use crate::repo::CommitRequest;
 
     fn temp(tag: &str) -> PathBuf {
@@ -214,6 +215,32 @@ mod tests {
             "staged index 里的树和块必须算可达：{:?}",
             report.unreferenced_ids
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn intent_base_is_a_tree_not_a_commit() {
+        let (root, mut repo) = seed("intent");
+        let head = repo.head().unwrap().unwrap();
+        let parent_tree = repo.commit_at(&head).unwrap().tree;
+        let mut files = BTreeMap::new();
+        files.insert("b.txt".to_string(), b"intent base\n".to_vec());
+        repo.stage(&files, 2_000).unwrap();
+        repo.commit(CommitRequest {
+            message: "intent".to_string(),
+            session: "audit:test".to_string(),
+            allow_unclaimed: true,
+            intent: Some(Intent {
+                goal: "扫描不把 base 当提交".to_string(),
+                accept: vec!["true".to_string()],
+                base: Some(parent_tree),
+            }),
+            now_secs: 2_000,
+            ..Default::default()
+        })
+        .unwrap();
+        let report = scan(&repo).unwrap();
+        assert!(report.ok);
         let _ = std::fs::remove_dir_all(root);
     }
 
