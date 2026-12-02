@@ -31,10 +31,6 @@
   `append` 原有的按文件长度重读保持不变。`journal_process` 失败时同时输出子进程
   stderr，后续 CI 红可直接看到具体错误。新增 1 条锁等待回归、1 条 mutation；
   测试 504 条、mutation 499 条。
-- 修复 chunk 解压无输出上限（#65）：`delta::decompress` 用 `Read::take` 把
-  zlib 输出截在单对象 64 MiB，超过返回 `StoreError::BadMap`，不再让 260 KB
-  压缩流解出 256 MiB 后再由调用方吃下。新增 1 条压缩炸弹回归、1 条 mutation；
-  测试 505 条、mutation 500 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的
