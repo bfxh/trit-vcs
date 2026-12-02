@@ -4939,5 +4939,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 百分号解码把任意两位当合法十六进制（非 ASCII 查询串被吞）",
+  "file": "src/net/request.rs",
+  "old": "                let hi = hex_value(bytes[index + 1]);\n                let lo = hex_value(bytes[index + 2]);",
+  "new": "                let hi = Some(0);\n                let lo = Some(0);",
+  "filter": "percent_decode_survives_non_ascii_percent_sequences",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 连接槽 panic 时不归还（坏请求把 max-conn 永久耗满）",
+  "file": "src/net/slot.rs",
+  "old": "        self.connections.fetch_sub(1, Ordering::SeqCst);",
+  "new": "        let _ = &self.connections;",
+  "filter": "connection_slot_releases_on_panic",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]

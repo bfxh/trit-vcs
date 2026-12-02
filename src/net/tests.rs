@@ -43,6 +43,50 @@ fn query_and_percent_decoding_roundtrip() {
 }
 
 #[test]
+fn percent_decode_survives_non_ascii_percent_sequences() {
+    // `%aé` 的第三个字节落在 `é` 的 UTF-8 内部；按 `&str` 字节下标切片会 panic。
+    for raw in ["%aé", "%a中", "%é", "%41é", "%a", "%"] {
+        let _ = request::percent_decode(raw);
+    }
+    assert_eq!(request::percent_decode("%aé"), "%aé");
+    assert_eq!(request::percent_decode("%41%42"), "AB");
+    assert_eq!(request::percent_decode("%%41"), "%A");
+}
+
+#[test]
+fn non_ascii_percent_query_does_not_leak_connection_slot() {
+    let root = std::env::temp_dir().join(format!(
+        "trit-vcs-net-bad-query-{}-{}",
+        std::process::id(),
+        auth::request_id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut config = Config::new(root.join("central"), "127.0.0.1:0", "0123456789abcdef");
+    // 上限 1 时，只要坏请求吞掉槽，下一条正常请求就必然 503。
+    config.max_connections = 1;
+    let server = Server::start(config).unwrap();
+    let bad = raw_get_path(server.addr(), "0123456789abcdef", "/v1/health?x=%aé");
+    assert!(!bad.contains("503"), "{bad}");
+    let ok = raw_get(server.addr(), "0123456789abcdef");
+    assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
+    server.shutdown();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn connection_slot_releases_on_panic() {
+    let counter = Arc::new(AtomicUsize::new(1));
+    let result = std::panic::catch_unwind(|| {
+        let _slot = ConnectionSlot {
+            connections: counter.clone(),
+        };
+        panic!("模拟 handle_conn 在解析时 panic");
+    });
+    assert!(result.is_err());
+    assert_eq!(counter.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn config_requires_a_real_token() {
     let short = Config::new(".", "127.0.0.1:0", "x").validated();
     assert!(matches!(short, Err(NetError::BadToken(_))));

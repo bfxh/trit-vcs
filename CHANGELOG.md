@@ -16,6 +16,11 @@
   长度，要求最终等于 `size`；每块增长改用 `try_reserve`，分配失败返回 `BadMap`
   而不是 panic。还原逻辑拆到 `src/store/file.rs`，`src/store.rs` 保持模块预算内。
   新增 2 条测试、2 条 mutation；测试 497 条、mutation 494 条。
+- 修复 `serve` 的百分号解码 panic 与连接槽泄漏（#71）：`percent_decode` 改为字节级
+  `hex_value` 解码，不再对 `&str` 做可能落在 UTF-8 字符内部的字节切片；`?=%aé`
+  这类未鉴权查询不再 panic。连接计数改由 `ConnectionSlot` 的 `Drop` 归还，
+  `handle_conn` 即使 panic 也不会把默认 `max-conn 8` 永久耗成 503。新增 3 条测试、
+  2 条 mutation；测试 500 条、mutation 496 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的
