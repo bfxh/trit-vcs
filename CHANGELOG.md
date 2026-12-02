@@ -21,6 +21,11 @@
   这类未鉴权查询不再 panic。连接计数改由 `ConnectionSlot` 的 `Drop` 归还，
   `handle_conn` 即使 panic 也不会把默认 `max-conn 8` 永久耗成 503。新增 3 条测试、
   2 条 mutation；测试 500 条、mutation 496 条。
+- 修复 `accept` 回执密钥打码覆盖不足（#68）：`redact()` 改为多层，先整块吞掉
+  PEM 私钥块，再按 `TOKEN=`、`AWS_SECRET_ACCESS_KEY=`、`Authorization: Bearer`
+  等字段名打码值，并识别整行裸 40 字符 AWS 密钥；最后补全 `ghs_`、`ghu_`、
+  `glpat-`、`AKIA`/`ASIA`、`xox[baprs]-`、`sk_live_` 等裸 token 前缀。新增 3 条
+  测试、2 条 mutation；测试 503 条、mutation 498 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的
