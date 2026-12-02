@@ -1501,6 +1501,16 @@
   "target": "lib"
  },
  {
+  "name": "vcs: 交接包 manifest/部件长度不设上限（12 字节包申请 4 GiB）",
+  "file": "src/handoff_bundle.rs",
+  "old": "    if len > max {\n        return Err(HandoffError::Manifest(format!(\n            \"{label} 长度 {len} 超过上限 {max}\"\n        )));\n    }",
+  "new": "    if false {\n        return Err(HandoffError::Manifest(format!(\n            \"{label} 长度 {len} 超过上限 {max}\"\n        )));\n    }",
+  "filter": "handoff_bundle::tests::oversized_manifest_and_component_lengths_are_rejected",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
   "name": "vcs: 不比对最新 state_after（状态漂移仍绿）",
   "file": "src/audit.rs",
   "old": "        if expected != digest.to_hex() {",
@@ -4986,16 +4996,6 @@
   "old": "        let _lock = JournalLock::acquire(&path)?;",
   "new": "        let _lock = ();",
   "filter": "journal::tests::open_waits_for_writer_lock",
-  "pkg": "trit-vcs",
-  "runner": "cargo",
-  "target": "lib"
- },
- {
-  "name": "vcs: 交接包 manifest/部件长度不设上限（12 字节包申请 4 GiB）",
-  "file": "src/handoff_bundle.rs",
-  "old": "    if len > max {\n        return Err(HandoffError::Manifest(format!(\n            \"{label} 长度 {len} 超过上限 {max}\"\n        )));\n    }",
-  "new": "    if false {\n        return Err(HandoffError::Manifest(format!(\n            \"{label} 长度 {len} 超过上限 {max}\"\n        )));\n    }",
-  "filter": "handoff_bundle::tests::oversized_manifest_and_component_lengths_are_rejected",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
