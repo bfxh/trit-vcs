@@ -26,6 +26,10 @@
   等字段名打码值，并识别整行裸 40 字符 AWS 密钥；最后补全 `ghs_`、`ghu_`、
   `glpat-`、`AKIA`/`ASIA`、`xox[baprs]-`、`sk_live_` 等裸 token 前缀。新增 3 条
   测试、2 条 mutation；测试 503 条、mutation 498 条。
+- 修复 `serve` 请求头读取无界（#61）：`read_request` 改用 `read_head_line`，
+  用 `fill_buf` 按剩余 `MAX_HEAD_BYTES` 逐块读取，超限在追加进 `Vec` 之前返回
+  `HeadTooLarge`；请求行和每个头都受同一总预算约束，未鉴权超长行不再能把整行
+  先读进内存。新增 2 条边界测试、1 条 mutation；测试 506 条、mutation 500 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的
