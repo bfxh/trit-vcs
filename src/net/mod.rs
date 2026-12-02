@@ -283,7 +283,7 @@ struct State {
     view_key: Option<KeyFile>,
     limits: Limits,
     max_body: u64,
-    connections: AtomicUsize,
+    connections: Arc<AtomicUsize>,
     max_connections: usize,
     stop: Arc<AtomicBool>,
     read_timeout: Duration,
@@ -325,7 +325,7 @@ impl Server {
             view_key,
             limits: config.limits,
             max_body: config.max_body,
-            connections: AtomicUsize::new(0),
+            connections: Arc::new(AtomicUsize::new(0)),
             max_connections: config.max_connections.max(1),
             stop: stop.clone(),
             read_timeout: config.read_timeout,
@@ -357,6 +357,9 @@ impl Drop for Server {
     }
 }
 
+mod slot;
+use slot::ConnectionSlot;
+
 fn accept_loop(listener: TcpListener, state: Arc<State>) {
     while !state.stop.load(Ordering::SeqCst) {
         match listener.accept() {
@@ -379,10 +382,14 @@ fn accept_loop(listener: TcpListener, state: Arc<State>) {
                     continue;
                 }
                 thread::spawn(move || {
+                    // 连接计数用 RAII 管：`handle_conn` 即使 panic（比如坏查询串），
+                    // 槽也会在 unwind 时归还，不会把 max-conn 永久耗成 503。
+                    let _slot = ConnectionSlot {
+                        connections: state.connections.clone(),
+                    };
                     if let Err(err) = handle_conn(stream, &state) {
                         eprintln!("trit-vcs serve: 连接失败：{err}");
                     }
-                    state.connections.fetch_sub(1, Ordering::SeqCst);
                 });
             }
             Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {

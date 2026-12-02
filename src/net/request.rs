@@ -145,9 +145,12 @@ pub(super) fn percent_decode(raw: &str) -> String {
                 index += 1;
             }
             b'%' if index + 2 < bytes.len() => {
-                let hex = &raw[index + 1..index + 3];
-                if let Ok(byte) = u8::from_str_radix(hex, 16) {
-                    out.push(byte);
+                // 百分号解码是字节操作，不能拿 `&str` 的字节下标切片：
+                // `%aé` 的第三个字节落在 `é` 的 UTF-8 内部，切片会 panic。
+                let hi = hex_value(bytes[index + 1]);
+                let lo = hex_value(bytes[index + 2]);
+                if let (Some(hi), Some(lo)) = (hi, lo) {
+                    out.push(hi << 4 | lo);
                     index += 3;
                     continue;
                 }
@@ -161,4 +164,13 @@ pub(super) fn percent_decode(raw: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).to_string()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
