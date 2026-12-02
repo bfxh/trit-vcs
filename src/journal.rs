@@ -460,19 +460,24 @@ mod tests {
 
     #[test]
     fn concurrent_appends_keep_one_chain() {
-        use std::sync::{Arc, Barrier};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
 
         let path = temp("concurrent");
         let threads = 8;
         let per_thread = 20;
-        let barrier = Arc::new(Barrier::new(threads));
+        // 不用 Barrier：任一 `open` 失败会先 panic，剩下的线程会在 Barrier 上死等，
+        // 变异门只能报超时。启动标志不要求所有线程都到场，失败会直接冒出来。
+        let start = Arc::new(AtomicBool::new(false));
         let mut handles = Vec::new();
         for _ in 0..threads {
             let path = path.clone();
-            let barrier = Arc::clone(&barrier);
+            let start = Arc::clone(&start);
             handles.push(std::thread::spawn(move || {
                 let mut journal = Journal::open(&path).unwrap();
-                barrier.wait();
+                while !start.load(Ordering::Acquire) {
+                    std::thread::yield_now();
+                }
                 for i in 0..per_thread {
                     match journal.append("concurrent", json!({"i": i}), 1_000 + i as u64) {
                         Ok(_) => {}
@@ -481,6 +486,7 @@ mod tests {
                 }
             }));
         }
+        start.store(true, Ordering::Release);
         for handle in handles {
             handle.join().unwrap();
         }
