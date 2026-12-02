@@ -85,6 +85,10 @@ impl Journal {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
+        // 读也要在锁内：否则另一个进程 append 写到一半时，这里可能读到半条 JSON，
+        // 把正常的并发追加误判成 BadLine。append 拿锁后会按文件长度重读，读到的
+        // 一定是完整快照。
+        let _lock = JournalLock::acquire(&path)?;
         let events = Self::read(&path)?;
         let last_len = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
         Ok(Self {
@@ -262,6 +266,8 @@ fn lock_timed_out(started: std::time::Instant) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
 
     fn temp(name: &str) -> PathBuf {
         let dir =
@@ -280,6 +286,61 @@ mod tests {
             .append("commit", json!({"tree": "after-crash"}), 1000)
             .unwrap();
         assert_eq!(journal.events().len(), 1);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn open_waits_for_writer_lock() {
+        if let Ok(raw) = std::env::var("TRIT_JOURNAL_OPEN_CHILD") {
+            let path = PathBuf::from(raw);
+            let _lock = JournalLock::acquire(&path).unwrap();
+            fs::write(path.with_extension("ready"), b"ready").unwrap();
+            let release = path.with_extension("release");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !release.exists() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            return;
+        }
+
+        let path = temp("open-lock");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "journal::tests::open_waits_for_writer_lock",
+                "--nocapture",
+            ])
+            .env("TRIT_JOURNAL_OPEN_CHILD", &path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap();
+        let ready = path.with_extension("ready");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !ready.exists() {
+            assert!(
+                Instant::now() < deadline,
+                "子进程没有在 10 秒内拿到 journal 锁"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let release = path.with_extension("release");
+        let release_path = release.clone();
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            fs::write(release_path, b"release").unwrap();
+        });
+        let started = Instant::now();
+        let journal = Journal::open(&path).unwrap();
+        let waited = started.elapsed();
+        releaser.join().unwrap();
+        child.wait().unwrap();
+        assert!(
+            waited >= Duration::from_millis(250),
+            "open 必须等持锁写者释放后再读，实际只等了 {waited:?}"
+        );
+        assert_eq!(journal.events().len(), 0);
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

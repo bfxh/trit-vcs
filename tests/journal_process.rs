@@ -4,6 +4,7 @@
 //! 然后重新打开并验链，要求恰好 10 条、seq 0..9 连续。线程测试只覆盖同进程，
 //! 这里用独立进程覆盖 OS 级排他锁与“拿锁后按文件长度重读”的组合。
 
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -42,7 +43,7 @@ fn ten_processes_append_one_chain() {
                 .env("TRIT_JOURNAL_CHILD", &path)
                 .env("TRIT_JOURNAL_INDEX", index.to_string())
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stderr(Stdio::piped())
                 .spawn()
                 .unwrap(),
         );
@@ -52,7 +53,13 @@ fn ten_processes_append_one_chain() {
     for child in &mut children {
         loop {
             if let Some(status) = child.try_wait().unwrap() {
-                assert!(status.success(), "子进程追加失败：{status}");
+                if !status.success() {
+                    let mut diagnostic = String::new();
+                    if let Some(mut stderr) = child.stderr.take() {
+                        let _ = stderr.read_to_string(&mut diagnostic);
+                    }
+                    panic!("子进程追加失败：{status}；stderr：{diagnostic}");
+                }
                 break;
             }
             if Instant::now() > deadline {
