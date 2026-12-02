@@ -31,6 +31,10 @@
   `append` 原有的按文件长度重读保持不变。`journal_process` 失败时同时输出子进程
   stderr，后续 CI 红可直接看到具体错误。新增 1 条锁等待回归、1 条 mutation；
   测试 504 条、mutation 499 条。
+- 修复 `bundle::import` 按包内 u32 长度直接分配（#59）：对象数上限 1,000,000、
+  单对象上限 64 MiB；分配前检查长度，用 `try_reserve` 把分配失败转成
+  `BundleError`，84 字节、声明 4 GiB 的 TVBD 包不再触发 abort。
+  新增 1 条边界测试、1 条 mutation；测试 505 条、mutation 500 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的

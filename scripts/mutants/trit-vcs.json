@@ -4989,5 +4989,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: TVBD 对象长度不设上限（84 字节包申请 4 GiB）",
+  "file": "src/bundle.rs",
+  "old": "        if len > MAX_OBJECT_BYTES {\n            return Err(BundleError::ObjectTooLarge {\n                len,\n                max: MAX_OBJECT_BYTES,\n            });\n        }",
+  "new": "        if false {\n            return Err(BundleError::ObjectTooLarge {\n                len,\n                max: MAX_OBJECT_BYTES,\n            });\n        }",
+  "filter": "bundle::tests::oversized_object_length_and_count_are_rejected",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
