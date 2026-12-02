@@ -4989,5 +4989,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: chunk 解压输出不设上限（zlib 炸弹解出 256 MiB）",
+  "file": "src/delta.rs",
+  "old": "    if out.len() > max {\n        return Err(StoreError::BadMap(format!(\n            \"解压输出超过单对象上限 {max} 字节\"\n        )));\n    }",
+  "new": "    if false {\n        return Err(StoreError::BadMap(format!(\n            \"解压输出超过单对象上限 {max} 字节\"\n        )));\n    }",
+  "filter": "delta::tests::decompression_stops_at_limit",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
