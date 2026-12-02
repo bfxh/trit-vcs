@@ -500,6 +500,16 @@
   "target": "lib"
  },
  {
+  "name": "vcs: 单行头不检查剩余预算（超长请求行继续吃内存）",
+  "file": "src/net/request.rs",
+  "old": "        if buf.len() > remaining {\n            return Err(NetError::HeadTooLarge);\n        }",
+  "new": "        if false {\n            return Err(NetError::HeadTooLarge);\n        }",
+  "filter": "net::request::tests::head_line_rejects_oversized_input_without_consuming_the_whole_line",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
   "name": "vcs: 测试命令不认 crates/ 前缀（脚本路径也拼 cargo test）",
   "file": "src/techmap.rs",
   "old": "    let crate_name = path.strip_prefix(\"crates/\")?.split('/').next()?;",
@@ -4976,16 +4986,6 @@
   "old": "        let looks_like_aws_secret = trimmed.len() == 40",
   "new": "        let looks_like_aws_secret = false && trimmed.len() == 40",
   "filter": "bare_aws_secret_output_is_masked",
-  "pkg": "trit-vcs",
-  "runner": "cargo",
-  "target": "lib"
- },
- {
-  "name": "vcs: 单行头不检查剩余预算（超长请求行继续吃内存）",
-  "file": "src/net/request.rs",
-  "old": "        if buf.len() > remaining {\n            return Err(NetError::HeadTooLarge);\n        }",
-  "new": "        if false {\n            return Err(NetError::HeadTooLarge);\n        }",
-  "filter": "net::request::tests::head_line_rejects_oversized_input_without_consuming_the_whole_line",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
