@@ -26,6 +26,11 @@
   等字段名打码值，并识别整行裸 40 字符 AWS 密钥；最后补全 `ghs_`、`ghu_`、
   `glpat-`、`AKIA`/`ASIA`、`xox[baprs]-`、`sk_live_` 等裸 token 前缀。新增 3 条
   测试、2 条 mutation；测试 503 条、mutation 498 条。
+- 修复 Windows 上 `Journal::open` 与并发追加的读竞态：打开日志时的初始读取改在
+  `journal.lock` 内完成，避免读到另一个进程写到一半的 JSON 而误报 `BadLine`；
+  `append` 原有的按文件长度重读保持不变。`journal_process` 失败时同时输出子进程
+  stderr，后续 CI 红可直接看到具体错误。新增 1 条锁等待回归、1 条 mutation；
+  测试 504 条、mutation 499 条。
 - 修复 `serve` 请求头读取无界（#61）：`read_request` 改用 `read_head_line`，
   用 `fill_buf` 按剩余 `MAX_HEAD_BYTES` 逐块读取，超限在追加进 `Vec` 之前返回
   `HeadTooLarge`；请求行和每个头都受同一总预算约束，未鉴权超长行不再能把整行
