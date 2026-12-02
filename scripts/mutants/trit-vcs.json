@@ -4989,5 +4989,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 鉴权失败不再按来源限速（同 IP 401 无限落账）",
+  "file": "src/net/auth.rs",
+  "old": "    if entry.1 >= DENIED_PER_WINDOW {\n        return false;\n    }",
+  "new": "    if false {\n        return false;\n    }",
+  "filter": "net::tests::repeated_denied_auth_is_sampled_and_path_is_truncated",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 鉴权失败路径不截断（7 KB 用户输入原样落 journal）",
+  "file": "src/net/auth.rs",
+  "old": "    if path.len() <= MAX_AUDIT_PATH_BYTES {\n        return (path.to_string(), false);\n    }",
+  "new": "    if true {\n        return (path.to_string(), false);\n    }",
+  "filter": "net::tests::repeated_denied_auth_is_sampled_and_path_is_truncated",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]

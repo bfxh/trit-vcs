@@ -285,6 +285,9 @@ struct State {
     max_body: u64,
     connections: Arc<AtomicUsize>,
     max_connections: usize,
+    /// 鉴权失败按来源限速：同一来源每个窗口只落一条，另有总量上限。
+    denied_log: Mutex<BTreeMap<String, (u64, u32)>>,
+    denied_count: AtomicUsize,
     stop: Arc<AtomicBool>,
     read_timeout: Duration,
 }
@@ -327,6 +330,8 @@ impl Server {
             max_body: config.max_body,
             connections: Arc::new(AtomicUsize::new(0)),
             max_connections: config.max_connections.max(1),
+            denied_log: Mutex::new(BTreeMap::new()),
+            denied_count: AtomicUsize::new(0),
             stop: stop.clone(),
             read_timeout: config.read_timeout,
         });
@@ -419,7 +424,9 @@ fn handle_conn(stream: TcpStream, state: &Arc<State>) -> Result<(), NetError> {
             } else {
                 "missing_token"
             };
-            if auth::attempt_should_be_logged(&request) {
+            if auth::attempt_should_be_logged(&request)
+                && auth::reserve_denied_slot(state, &request)
+            {
                 auth::record_denied(state, &request, reason);
             }
             // 401 在读完 body 前就回，Windows 上服务端带着未读数据关连接会发 RST，

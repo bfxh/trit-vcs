@@ -31,6 +31,10 @@
   `append` 原有的按文件长度重读保持不变。`journal_process` 失败时同时输出子进程
   stderr，后续 CI 红可直接看到具体错误。新增 1 条锁等待回归、1 条 mutation；
   测试 504 条、mutation 499 条。
+- 修复 `serve` 鉴权失败审计日志无上限（#72）：审计事件的 `path` 截到 256 字节，
+  另记 `path_bytes` / `path_truncated`；同一来源每 60 秒最多落一条，整台服务
+  最多 10,000 条，超出后请求仍返回 401、只是不再写审计。新增 1 条限速与截断
+  回归、2 条 mutation；测试 505 条、mutation 501 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的
