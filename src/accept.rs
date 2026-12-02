@@ -260,12 +260,202 @@ pub fn split_argv(command: &str) -> Result<Vec<String>, AcceptError> {
     Ok(argv)
 }
 
-/// 常见密钥前缀打码：判据输出会进日志/证据，密钥不能跟着走。
+/// 常见密钥打码：判据输出会进日志/证据，密钥不能跟着走。
 ///
-/// 按"前缀 + 后继字符"抠，而不是按空白分词 —— 真实现场里密钥常写成 `TOKEN=ghp_…`
-/// 或 `Authorization: token ghp_…`，按词首匹配会整条漏掉（第一版就是这么漏的）。
+/// 三层防线：先整块吞掉 PEM 私钥，再按字段名（`TOKEN=`、`AWS_SECRET_ACCESS_KEY=`、
+/// `Authorization: Bearer`）打码值，最后按已知 token 前缀扫剩下的裸 token。
 pub fn redact(text: &str) -> String {
-    const PREFIXES: [&str; 4] = ["ghp_", "github_pat_", "sk-", "gho_"];
+    let without_pem = redact_pem_blocks(text);
+    let without_fields = redact_sensitive_fields(&without_pem);
+    let without_bare = redact_bare_secret_lines(&without_fields);
+    redact_prefixed_tokens(&without_bare)
+}
+
+fn redact_pem_blocks(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0usize;
+    let mut search = 0usize;
+    while let Some(rel) = lower[search..].find("-----begin ") {
+        let start = search + rel;
+        let Some(rel_key) = lower[start..].find("private key-----") else {
+            search = start + "-----begin ".len();
+            continue;
+        };
+        let key_end = start + rel_key + "private key-----".len();
+        let tail = &lower[key_end..];
+        let Some(rel_end) = tail.find("-----end ") else {
+            out.push_str(&text[last..start]);
+            out.push_str("<已打码>");
+            return out;
+        };
+        let end_start = key_end + rel_end;
+        let Some(rel_final) = lower[end_start..].find("private key-----") else {
+            out.push_str(&text[last..start]);
+            out.push_str("<已打码>");
+            return out;
+        };
+        let end = end_start + rel_final + "private key-----".len();
+        out.push_str(&text[last..start]);
+        out.push_str("<已打码>");
+        last = end;
+        search = end;
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+fn redact_sensitive_fields(text: &str) -> String {
+    const NAMES: [&str; 14] = [
+        "aws_secret_access_key",
+        "aws_access_key_id",
+        "github_token",
+        "gh_token",
+        "authorization",
+        "client_secret",
+        "secret_key",
+        "private_key",
+        "password",
+        "passwd",
+        "api_key",
+        "apikey",
+        "secret",
+        "token",
+    ];
+    let lower = text.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut ranges = Vec::new();
+    for name in NAMES {
+        let mut at = 0usize;
+        while let Some(rel) = lower[at..].find(name) {
+            let pos = at + rel;
+            let end_name = pos + name.len();
+            let before_ok = pos == 0 || !is_ident_byte(bytes[pos - 1]);
+            let after_ok = end_name == bytes.len() || !is_ident_byte(bytes[end_name]);
+            at = end_name;
+            if !before_ok || !after_ok {
+                continue;
+            }
+            let mut index = end_name;
+            while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+                index += 1;
+            }
+            if index == bytes.len() || !matches!(bytes[index], b'=' | b':') {
+                continue;
+            }
+            index += 1;
+            while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+                index += 1;
+            }
+            for scheme in [
+                b"bearer".as_slice(),
+                b"token".as_slice(),
+                b"basic".as_slice(),
+            ] {
+                if index + scheme.len() < bytes.len()
+                    && bytes[index..index + scheme.len()].eq_ignore_ascii_case(scheme)
+                    && bytes[index + scheme.len()].is_ascii_whitespace()
+                {
+                    index += scheme.len();
+                    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+                        index += 1;
+                    }
+                    break;
+                }
+            }
+            if index == bytes.len() {
+                continue;
+            }
+            let quote = matches!(bytes[index], b'"' | b'\'');
+            let value_start = if quote { index + 1 } else { index };
+            let value_end = if quote {
+                text[value_start..]
+                    .find(bytes[index] as char)
+                    .map(|rel| value_start + rel)
+                    .unwrap_or(bytes.len())
+            } else {
+                let mut end = value_start;
+                while end < bytes.len()
+                    && !bytes[end].is_ascii_whitespace()
+                    && !matches!(bytes[end], b'"' | b'\'' | b',' | b';' | b'}' | b']')
+                {
+                    end += 1;
+                }
+                end
+            };
+            if value_end > value_start {
+                ranges.push((value_start, value_end));
+            }
+        }
+    }
+    if ranges.is_empty() {
+        return text.to_string();
+    }
+    ranges.sort_unstable();
+    ranges.dedup();
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0usize;
+    for (start, end) in ranges {
+        if start < last {
+            continue;
+        }
+        out.push_str(&text[last..start]);
+        out.push_str("<已打码>");
+        last = end;
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+fn is_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn redact_bare_secret_lines(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        let core = line.trim_end_matches('\r');
+        let trimmed = core.trim();
+        let looks_like_aws_secret = trimmed.len() == 40
+            && trimmed
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'='))
+            && trimmed.bytes().any(|byte| byte.is_ascii_uppercase())
+            && trimmed.bytes().any(|byte| byte.is_ascii_lowercase())
+            && trimmed.bytes().any(|byte| byte.is_ascii_digit());
+        if looks_like_aws_secret {
+            out.push_str("<已打码>");
+            if line.ends_with('\r') {
+                out.push('\r');
+            }
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+fn redact_prefixed_tokens(text: &str) -> String {
+    const PREFIXES: [&str; 15] = [
+        "github_pat_",
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "ghu_",
+        "glpat-",
+        "sk_live_",
+        "sk-",
+        "xoxb-",
+        "xoxp-",
+        "xoxa-",
+        "xoxr-",
+        "xoxs-",
+        "AKIA",
+        "ASIA",
+    ];
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     loop {
@@ -483,6 +673,49 @@ mod tests {
         assert!(!out.contains("sk-zzz9"), "{out}");
         assert!(out.contains("keep_this"), "{out}");
         assert!(redact("github_pat_11ABC").contains("<已打码>"));
+    }
+
+    #[test]
+    fn expanded_secret_shapes_are_masked() {
+        let out = redact(
+            "GITHUB_TOKEN=ghs_FAKE16C7e42F292c6912E7710c838347Ae178B4a\n\
+             AWS_SECRET_ACCESS_KEY=abcd/efgh+ijkl==\n\
+             Authorization: Bearer tok.abc\n\
+             AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n\
+             SLACK=xoxb-1234567890-abcdef\n\
+             GITLAB=glpat-abcdef123456\n\
+             STRIPE=sk_live_abcdef123456",
+        );
+        for leaked in [
+            "ghs_FAKE16C7e42F292c6912E7710c838347Ae178B4a",
+            "abcd/efgh+ijkl==",
+            "tok.abc",
+            "AKIAIOSFODNN7EXAMPLE",
+            "xoxb-1234567890-abcdef",
+            "glpat-abcdef123456",
+            "sk_live_abcdef123456",
+        ] {
+            assert!(!out.contains(leaked), "{leaked} 未打码：{out}");
+        }
+        assert!(out.contains("<已打码>"), "{out}");
+    }
+
+    #[test]
+    fn pem_private_key_is_masked_as_a_whole_block() {
+        let pem =
+            "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----";
+        let out = redact(pem);
+        assert!(!out.contains("MIIEowIBAAKCAQEA"), "{out}");
+        assert!(out.contains("<已打码>"), "{out}");
+    }
+
+    #[test]
+    fn bare_aws_secret_output_is_masked() {
+        let secret = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0";
+        assert_eq!(secret.len(), 40);
+        let out = redact(secret);
+        assert!(!out.contains(secret), "{out}");
+        assert!(out.contains("<已打码>"), "{out}");
     }
 
     #[test]

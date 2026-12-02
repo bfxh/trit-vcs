@@ -4959,5 +4959,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: 按字段名打码只算范围不替换（AWS 密钥原样入回执）",
+  "file": "src/accept.rs",
+  "old": "            if value_end > value_start {\n                ranges.push((value_start, value_end));\n            }",
+  "new": "            if false {\n                ranges.push((value_start, value_end));\n            }",
+  "filter": "expanded_secret_shapes_are_masked",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 裸 40 字符密钥行不识别（printenv 的 AWS 密钥原样入回执）",
+  "file": "src/accept.rs",
+  "old": "        let looks_like_aws_secret = trimmed.len() == 40",
+  "new": "        let looks_like_aws_secret = false && trimmed.len() == 40",
+  "filter": "bare_aws_secret_output_is_masked",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
