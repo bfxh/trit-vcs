@@ -1,7 +1,7 @@
 //! HTTP 请求解析与请求关联字段；每个合法请求在入口生成独立 request id。
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader};
+use std::io::{self, BufRead, BufReader};
 use std::net::TcpStream;
 
 use super::{MAX_HEAD_BYTES, MAX_HEADERS, NetError, auth};
@@ -43,12 +43,49 @@ impl Request {
     }
 }
 
+/// 有界读一行：在把字节追加进 `Vec` 之前先检查剩余预算，超限立即拒绝。
+///
+/// `BufRead::read_line` 会一直读到换行或 EOF，未鉴权的超长请求可以在检查
+/// `MAX_HEAD_BYTES` 之前把内存吃光；这里用 `fill_buf` 逐块扫描，任何一块
+/// 超过剩余预算且没有换行就返回 `HeadTooLarge`。
+fn read_head_line(reader: &mut impl BufRead, limit: usize) -> Result<Option<String>, NetError> {
+    let mut out = Vec::new();
+    let mut remaining = limit;
+    loop {
+        let buf = reader.fill_buf()?;
+        if buf.is_empty() {
+            if out.is_empty() {
+                return Ok(None);
+            }
+            break;
+        }
+        if let Some(pos) = buf.iter().position(|byte| *byte == b'\n') {
+            let take = pos + 1;
+            if take > remaining {
+                return Err(NetError::HeadTooLarge);
+            }
+            out.extend_from_slice(&buf[..take]);
+            reader.consume(take);
+            break;
+        }
+        if buf.len() > remaining {
+            return Err(NetError::HeadTooLarge);
+        }
+        let len = buf.len();
+        out.extend_from_slice(buf);
+        reader.consume(len);
+        remaining -= len;
+    }
+    String::from_utf8(out)
+        .map(Some)
+        .map_err(|err| NetError::Io(io::Error::new(io::ErrorKind::InvalidData, err)))
+}
+
 pub(super) fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Option<Request>, NetError> {
     let mut head_bytes = 0usize;
-    let mut first = String::new();
-    if reader.read_line(&mut first)? == 0 {
+    let Some(first) = read_head_line(reader, MAX_HEAD_BYTES)? else {
         return Ok(None);
-    }
+    };
     head_bytes += first.len();
     let mut parts = first.split_whitespace();
     let method = parts.next().unwrap_or_default().to_string();
@@ -63,8 +100,10 @@ pub(super) fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Option<R
     let (path, query) = split_target(&target);
     let mut headers = BTreeMap::new();
     loop {
-        let mut line = String::new();
-        reader.read_line(&mut line)?;
+        let remaining = MAX_HEAD_BYTES.saturating_sub(head_bytes);
+        let Some(line) = read_head_line(reader, remaining)? else {
+            break;
+        };
         head_bytes += line.len();
         if head_bytes > MAX_HEAD_BYTES {
             return Err(NetError::HeadTooLarge);
@@ -172,5 +211,38 @@ fn hex_value(byte: u8) -> Option<u8> {
         b'a'..=b'f' => Some(byte - b'a' + 10),
         b'A'..=b'F' => Some(byte - b'A' + 10),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn head_line_rejects_oversized_input_without_consuming_the_whole_line() {
+        let mut raw = vec![b'a'; MAX_HEAD_BYTES + 4096];
+        raw.extend_from_slice(b"\r\n");
+        let mut reader = BufReader::with_capacity(64, Cursor::new(raw));
+        assert!(matches!(
+            read_head_line(&mut reader, MAX_HEAD_BYTES),
+            Err(NetError::HeadTooLarge)
+        ));
+        assert!(
+            reader.get_ref().position() as usize <= MAX_HEAD_BYTES + 64,
+            "超限后不能继续把整行读进内存"
+        );
+    }
+
+    #[test]
+    fn head_line_accepts_exactly_the_budget() {
+        let mut raw = vec![b'a'; MAX_HEAD_BYTES - 2];
+        raw.extend_from_slice(b"\r\n");
+        let mut reader = BufReader::with_capacity(64, Cursor::new(raw));
+        let line = read_head_line(&mut reader, MAX_HEAD_BYTES)
+            .unwrap()
+            .unwrap();
+        assert_eq!(line.len(), MAX_HEAD_BYTES);
+        assert!(line.ends_with("\r\n"));
     }
 }
