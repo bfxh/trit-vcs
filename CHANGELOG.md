@@ -26,6 +26,11 @@
   等字段名打码值，并识别整行裸 40 字符 AWS 密钥；最后补全 `ghs_`、`ghu_`、
   `glpat-`、`AKIA`/`ASIA`、`xox[baprs]-`、`sk_live_` 等裸 token 前缀。新增 3 条
   测试、2 条 mutation；测试 503 条、mutation 498 条。
+- 修复 Windows 上 `Journal::open` 与并发追加的读竞态：打开日志时的初始读取改在
+  `journal.lock` 内完成，避免读到另一个进程写到一半的 JSON 而误报 `BadLine`；
+  `append` 原有的按文件长度重读保持不变。`journal_process` 失败时同时输出子进程
+  stderr，后续 CI 红可直接看到具体错误。新增 1 条锁等待回归、1 条 mutation；
+  测试 504 条、mutation 499 条。
 
 ### Added
 - 补全只读孤立扫描的保留根（G5 前置）：`audit orphans` 除 HEAD/refs/index 外，还把 journal 里的

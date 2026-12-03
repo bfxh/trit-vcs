@@ -4979,5 +4979,15 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: Journal::open 不拿锁就读（并发追加时读到半条 JSON）",
+  "file": "src/journal.rs",
+  "old": "        let _lock = JournalLock::acquire(&path)?;",
+  "new": "        let _lock = ();",
+  "filter": "journal::tests::open_waits_for_writer_lock",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
