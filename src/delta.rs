@@ -12,6 +12,10 @@ use std::io::Read;
 
 use crate::store::StoreError;
 
+/// 单个对象解压后的硬上限。块级对象按 64 KiB 切，64 MiB 给树/文件映射等
+/// 元数据对象留足空间，同时挡住 260 KB zlib 炸弹解出 256 MiB 的放大。
+const MAX_OBJECT_BYTES: usize = 64 * 1024 * 1024;
+
 /// 索引里的一条：块在 pack 里的位置与形态。
 ///
 /// `kind=0` 整块（zlib）；`kind=1` 相对另一块的增量（前后缀相同、中间是新内容）。
@@ -64,9 +68,18 @@ pub(crate) fn compress(bytes: &[u8]) -> Result<Vec<u8>, StoreError> {
 }
 
 pub(crate) fn decompress(payload: &[u8]) -> Result<Vec<u8>, StoreError> {
-    let mut decoder = ZlibDecoder::new(payload);
+    decompress_with_limit(payload, MAX_OBJECT_BYTES)
+}
+
+fn decompress_with_limit(payload: &[u8], max: usize) -> Result<Vec<u8>, StoreError> {
+    let mut decoder = ZlibDecoder::new(payload).take(max as u64 + 1);
     let mut out = Vec::new();
     decoder.read_to_end(&mut out)?;
+    if out.len() > max {
+        return Err(StoreError::BadMap(format!(
+            "解压输出超过单对象上限 {max} 字节"
+        )));
+    }
     Ok(out)
 }
 
@@ -100,4 +113,19 @@ pub(crate) fn apply_delta(
     out.extend_from_slice(body);
     out.extend_from_slice(&base[base.len() - suffix..]);
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decompression_stops_at_limit() {
+        let bomb = compress(&vec![0u8; 1024 * 1024]).unwrap();
+        let err = decompress_with_limit(&bomb, 4096).unwrap_err().to_string();
+        assert!(err.contains("超过单对象上限"), "{err}");
+
+        let roundtrip = decompress(&compress(b"hello").unwrap()).unwrap();
+        assert_eq!(roundtrip, b"hello");
+    }
 }
