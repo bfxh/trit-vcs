@@ -310,6 +310,40 @@ fn denied_auth_returns_the_same_request_id_without_trusting_client_actor() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+#[test]
+fn repeated_denied_auth_is_sampled_and_path_is_truncated() {
+    let root = std::env::temp_dir().join(format!(
+        "trit-vcs-net-auth-budget-{}-{}",
+        std::process::id(),
+        auth::request_id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut config = Config::new(root.join("central"), "127.0.0.1:0", "0123456789abcdef");
+    config.actor = Some("qoder:ci".to_string());
+    let server = Server::start(config).unwrap();
+    let long_path = format!("/{}", "A".repeat(7000));
+    for _ in 0..2 {
+        let response = raw_get_path_with_token(server.addr(), "wrong-token-0000", &long_path);
+        assert!(response.starts_with("HTTP/1.1 401"), "{response}");
+    }
+
+    let central = crate::repo::Repo::open(root.join("central")).unwrap();
+    let denied: Vec<_> = central
+        .journal()
+        .events()
+        .iter()
+        .filter(|event| event.kind == "auth" && event.payload["decision"] == "denied")
+        .collect();
+    assert_eq!(denied.len(), 1, "同一来源同一窗口只落一条");
+    assert_eq!(denied[0].payload["path_bytes"], long_path.len() as u64);
+    assert_eq!(denied[0].payload["path_truncated"], true);
+    let stored = denied[0].payload["path"].as_str().unwrap();
+    assert!(stored.len() <= auth::MAX_AUDIT_PATH_BYTES + 3, "{stored:?}");
+    assert!(stored.ends_with('…'), "{stored:?}");
+    server.shutdown();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 fn raw_op_request(addr: SocketAddr, method: &str, target: &str, op_id: &str) -> String {
     let mut stream = TcpStream::connect(addr).unwrap();
     let length = if method == "POST" {
