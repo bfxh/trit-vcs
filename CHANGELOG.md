@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Added
+- 新增 `branch update <ref名> <提交id>`（`src/branch.rs`）：把命名 ref 快进到目标提交，
+  `target` 是当前值的后代才允许；回退、分叉、目标不存在一律 `NonFastForward` 拒绝，
+  不静默改写。已指向目标时是 no-op（不写事件、`state_digest` 不变）。ref 是标签，
+  只动 `.tritvcs/refs/<名字>`，不切工作树、不动 HEAD。新增 5 条测试。
+
 ### Fixed
 - 修复 Windows 盘符路径逃逸（#60）：`safe_join` 改用 `Path::components`，拒绝
   `Prefix`/`RootDir`/`ParentDir` 以及含 `:` 的路径段，覆盖盘符加正斜杠、

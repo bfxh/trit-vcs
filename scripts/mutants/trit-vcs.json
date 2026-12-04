@@ -4999,5 +4999,25 @@
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
+ },
+ {
+  "name": "vcs: branch update 不判快进（回退/分叉会被放行）",
+  "file": "src/branch.rs",
+  "old": "    if repo.merge_base(&current, target)? != Some(current) {",
+  "new": "    if false {",
+  "filter": "branch::tests::refuses_rewind_and_divergence",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: branch update 已最新也重写（no-op 变成写事件）",
+  "file": "src/branch.rs",
+  "old": "    if current == *target {",
+  "new": "    if false {",
+  "filter": "branch::tests::up_to_date_is_noop",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
  }
 ]
