@@ -6,7 +6,7 @@
 change policy (tier & contract)
 fmt + clippy + test (ubuntu-latest)
 fmt + clippy + test (windows-latest)
-MSRV (1.88)
+MSRV (1.89)
 mutation gate (library)
 mutation gate (gates)
 claims self-test
