@@ -13,60 +13,51 @@ concurrency:
   group: verified-core-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# 2026-12-06 起 `trit-core` / `trit-orch` 的正本从 `bfxh/trit` 搬到
+# `bfxh/trit-agent-kernel`（`bfxh/trit` 的 `.agent/repo.json` 明写「本仓不承载智能体运行时」）。
+# 这个 job 原先跑 bfxh/trit 的 Verus K3 规格去验证「锁定的 rev」——搬仓后它证的是
+# **我们不再依赖的那棵树**，绿灯等于自证无关对象，所以改成核对真正被 pin 的对象：
+# 在锁定 rev 上把两个 crate 自身的测试跑一遍（钉的 rev 必须自证可构建、自测全绿）。
+# Verus 规格（scripts/verify.py + verus/）仍留在 bfxh/trit，未随拆仓搬过来；
+# 规格与被 pin 实现之间的对拍缺口记在 CHANGELOG 的 Unreleased 里，不假装已覆盖。
 jobs:
   verify:
-    name: trit-core K3 specs (pinned rev)
+    name: pinned kernel crates (build + self-test)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Resolve pinned trit rev
-        id: rev
+      - name: Resolve pinned kernel repo and rev
+        id: pin
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import re
           text = open("Cargo.toml", encoding="utf-8").read()
-          match = re.search(r'trit-core[^\n]*rev = "([0-9a-f]+)"', text)
-          if not match:
-              raise SystemExit("Cargo.toml 里找不到 trit-core 的 rev（本 workflow 只适用于 git 依赖）")
-          print("rev=" + match.group(1))
+          repo = re.search(r'trit-core[^\n]*git = "https://github\.com/([^"]+)"', text)
+          rev = re.search(r'trit-core[^\n]*rev = "([0-9a-f]+)"', text)
+          if not repo or not rev:
+              raise SystemExit("Cargo.toml 里找不到 trit-core 的 git 仓或 rev（本 workflow 只适用于 git 依赖）")
+          print("repo=" + repo.group(1))
+          print("rev=" + rev.group(1))
           PY
 
-      - name: Checkout trit at the pinned rev
+      - name: Checkout the pinned kernel crates
         shell: bash
         run: |
           set -euo pipefail
-          git clone --filter=blob:none https://github.com/bfxh/trit.git /tmp/trit
-          cd /tmp/trit
-          git fetch --depth 1 origin "${{ steps.rev.outputs.rev }}"
+          git clone --filter=blob:none "https://github.com/${{ steps.pin.outputs.repo }}.git" /tmp/kernel
+          cd /tmp/kernel
+          git fetch --depth 1 origin "${{ steps.pin.outputs.rev }}"
           git checkout --detach FETCH_HEAD
-          # 验证脚本与 verus/ 规格取主库 main：锁定 rev 早于验证锚点，
-          # 但 trit-core 的实现仍是锁定 rev 的（bridge 对拍的就是它）。
-          git fetch --depth 1 origin main
-          git checkout FETCH_HEAD -- scripts/verify.py verus
+          test -f crates/trit-core/Cargo.toml
+          test -f crates/trit-orch/Cargo.toml
 
-      - name: Install Verus (pinned + SHA-256)
+      - name: Self-test the pinned crates
+        shell: bash
         run: |
           set -euo pipefail
-          cd /tmp/trit
-          python3 scripts/verify.py --install
-
-      - name: Verify K3 specs against the pinned rev
-        run: |
-          set -euo pipefail
-          cd /tmp/trit
-          # 固定 rev 早于 K3 OPS 标记；分别验证规格与 bridge，不跑要求新标记的 sync 检查。
-          python3 scripts/verify.py --only verify --json | tee "$GITHUB_WORKSPACE/verus-report.json"
-          python3 scripts/verify.py --only bridge --json | tee "$GITHUB_WORKSPACE/bridge-report.json"
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: verus-report
-          path: |
-            verus-report.json
-            bridge-report.json
-          if-no-files-found: warn
+          cd /tmp/kernel
+          cargo test --locked -p trit-core -p trit-orch

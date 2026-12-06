@@ -13,11 +13,13 @@ name = "trit-vcs"
 path = "src/bin/trit-vcs/main.rs"
 
 [dependencies]
-# 三值裁决层与编排内核属于 `bfxh/trit`，**按边界只 pin 不复制**：
+# 三值裁决层与编排内核属于 `bfxh/trit-agent-kernel`，**按边界只 pin 不复制**：
 # 复制进来就等于把「哪个是正本」问错了对象（STE/量化/编排同口径）。
-# rev 钉到拆库时的那笔提交，改 pin 要显式提交，不许跟着 main 漂。
-trit-core = { git = "https://github.com/bfxh/trit", rev = "79542df8ad3ffbf598f90cfdc09dc8df0018c144", package = "trit-core" }
-trit-orch = { git = "https://github.com/bfxh/trit", rev = "79542df8ad3ffbf598f90cfdc09dc8df0018c144", package = "trit-orch" }
+# 该仓 2026-12-06 从 `bfxh/trit` 抽出智能体内核，`bfxh/trit` 的 `.agent/repo.json`
+# 明写「本仓不承载智能体运行时」；内核以 `trit-agent-kernel` 为准。
+# rev 钉到搬迁后的那笔提交，改 pin 要显式提交，不许跟着 main 漂。
+trit-core = { git = "https://github.com/bfxh/trit-agent-kernel", rev = "c17201d125c778a531712430cbe665625ee37db6", package = "trit-core" }
+trit-orch = { git = "https://github.com/bfxh/trit-agent-kernel", rev = "c17201d125c778a531712430cbe665625ee37db6", package = "trit-orch" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"

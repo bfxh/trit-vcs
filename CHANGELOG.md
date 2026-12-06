@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+### Changed
+- 依赖正本改仓：`trit-core` / `trit-orch` 的 pin 从 `bfxh/trit@79542df8` 抬到
+  `bfxh/trit-agent-kernel@c17201d1`。上游 2026-12-06 把智能体内核（`trit-core` /
+  `trit-schedule` / `trit-orch` / `trit-host` …）从 `bfxh/trit` 抽成独立仓，并在
+  `bfxh/trit` 的 `.agent/repo.json` 写明"本仓不承载智能体运行时"；继续 pin 旧仓就是钉一棵
+  不再承载该内核的树。`Cargo.lock` 随之去掉 `trit-ops`，带进 `trit-orch → globset` 这条链；
+  `src/gate.rs` 适配新签名 `ClaimStore::from_claims(claims, next_fencing)`（只读门从不发号，
+  显式传 0），判定语义不变；新增 2 条测试钉住"认领表自身不合法也必须 fail-closed"这条边
+  （空 id / 空 owner / 时间区间倒置 + 一条放行对照）。测试 512 条、mutation 502 条。
+- `verified-core` 改为核对真正被 pin 的对象：从 `Cargo.toml` 解析仓与 rev，在该 rev 上跑
+  `cargo test --locked -p trit-core -p trit-orch`。**证据降级**：Verus 规格
+  （`scripts/verify.py` + `verus/`）仍留在 `bfxh/trit`，未随内核搬仓，这道门因此不再证明
+  K3 代数律，只保"钉的版本自证可构建、自测全绿"；缺口与两条补法记在 README「验证门」小节。
+- `change_policy.json` 的 `Cargo.toml` 冻结项从只钉 rev 改成同时钉**仓 URL**：换仓和换 rev
+  一样是换语义来源，要人看得见。
+
 ### Added
 - 新增 `branch update <ref名> <提交id>`（`src/branch.rs`）：把命名 ref 快进到目标提交，
   `target` 是当前值的后代才允许；回退、分叉、目标不存在一律 `NonFastForward` 拒绝，

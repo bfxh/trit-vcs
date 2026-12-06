@@ -424,29 +424,38 @@ python scripts/mutation_check.py --pkg scripts/agent_claims.py --pkg scripts/cha
 | `sparse` | 持久 sparse 索引：前缀 + 基准树；`status` 只扫范围内，全量检出自动清 |
 | `git_bridge` / `techmap` / `status_cache` / `mcp` | Git 双向桥、技术标签索引、status 缓存、13 个工具的 stdio JSON-RPC |
 
-## 形式化验证门（上游 K3 语义）
+## 验证门（上游 pin 的自证）
 
 `verified-core` workflow 在每次 PR / push `main` 时：
 
-1. 从 `Cargo.toml` 解析 `trit-core` 锁定的 git rev；
-2. clone 主库并 checkout 该 rev，再取主库 `main` 的 `scripts/verify.py` 与 `verus/`；
-3. 用 Verus 验证该 rev 的 K3 规格，并用 bridge 对拍**该 rev 的 `trit-core` 实现**。
+1. 从 `Cargo.toml` 解析 `trit-core` 锁定的 git **仓**与 rev；
+2. clone 该仓并 checkout 该 rev；
+3. 在锁定 rev 上跑 `cargo test --locked -p trit-core -p trit-orch`。
 
-这保证"本仓锁定的那个上游版本"满足主库证明过的 K3 代数律。验证的是锁定 rev，不是上游
-最新 `main`：上游改语义而本仓没 bump rev 时门不会红；bump 之后的下一次 PR 会验证新 rev。
-本地复跑见主库 `docs/engineering/VERIFICATION.md`。
+这保证"本仓锁定的那个版本"自证可构建、自测全绿。验证的是锁定 rev，不是上游最新 `main`：
+上游改语义而本仓没 bump rev 时门不会红；bump 之后的下一次 PR 会验证新 rev。
+
+**已知缺口（2026-12-06 拆仓起）**：Verus 规格（`scripts/verify.py` + `verus/`）仍留在
+`bfxh/trit`，没有随内核搬到 `bfxh/trit-agent-kernel`。拆仓前这道门用 Verus 规格 + bridge
+对拍锁定 rev 的 `trit-core` 实现；现在规格与被 pin 的实现分属两仓，门只保"自测绿"，
+**不再**证明 K3 代数律。补法：上游把 `verus/` 搬进 `trit-agent-kernel`（首选），
+或本仓自带一份 K3 语义对拍夹具。
 
 ## 这仓是怎么来的 / 依赖边界
 
 从单体仓 `bfxh/trit` 的 `crates/trit-vcs` 用 `git subtree split` 搬出，**带着原来的提交历史**
 （12 笔，从 M1 到写前预检那片）。三值裁决层 `trit-core` 与编排内核 `trit-orch` 不进这仓，
-按 `Cargo.toml` 里的 `rev` 固定 pin 到 `bfxh/trit` —— 复制进来就等于把"哪个是正本"问错了对象。
-改 pin 必须是一笔看得见的提交，不许跟着别人的 main 漂。
+按 `Cargo.toml` 里的 `rev` 固定 pin 到 `bfxh/trit-agent-kernel` —— 复制进来就等于把"哪个是正本"
+问错了对象。改 pin 必须是一笔看得见的提交，不许跟着别人的 main 漂。
 
+- pin 的仓在 2026-12-06 换过一次：上游把智能体内核（`trit-core` / `trit-orch` / `trit-schedule`
+  / `trit-host` …）从 `bfxh/trit` 抽成 `bfxh/trit-agent-kernel`，并在 `bfxh/trit` 的
+  `.agent/repo.json` 里写明"本仓不承载智能体运行时"。本仓随之改 pin，`bfxh/trit` 只剩
+  位平面 / GPU / 训练 / LSP 那套工具链。
 - 本机跑 `cargo` 需要一次性口径 `CARGO_NET_GIT_FETCH_WITH_CLI=true`（本机的全局 git 配置把
   `https://github.com/` 改写成 SSH 且挂着死代理；GitHub Actions 的默认 runner 没这个问题）。
 - `scripts/agent_claims.py` 的认领表在单体仓里跟着 `trit-orch` 的测试夹具走；这仓用同名的
-  `fixtures/claim_gate_cases.json` 兜住，Python 侧与 Rust 侧的语义对拍仍以 `bfxh/trit` 为准。
+  `fixtures/claim_gate_cases.json` 兜住，Python 侧与 Rust 侧的语义对拍以 `trit-agent-kernel` 为准。
 
 ## 踩过的坑（留在仓里，免得再踩）
 

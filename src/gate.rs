@@ -59,7 +59,10 @@ impl Verdict {
 
 /// 判定一次提交能不能落。
 pub fn check(claims: &[ClaimSpec], owner: &str, paths: &[String], now: u64) -> Verdict {
-    let store = match ClaimStore::from_claims(claims.iter().map(ClaimSpec::as_claim).collect()) {
+    // 新 API 要求 fence 计数**随认领一起恢复**，不许从存活认领里推 max（重启后会复用旧
+    // fence 与 `claim-{fencing}` 这个 id）。本仓的 `CLAIMS.md` 不携带 fence（`as_claim`
+    // 恒填 0），且这里只做只读门判定、从不发号，所以显式传 0 与数据一致。
+    let store = match ClaimStore::from_claims(claims.iter().map(ClaimSpec::as_claim).collect(), 0) {
         Ok(store) => store,
         Err(_) => {
             // 认领表本身不合法（同名 id 等）⇒ 不敢放行

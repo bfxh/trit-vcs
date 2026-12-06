@@ -43,8 +43,8 @@
     },
     {
       "path": "Cargo.toml",
-      "why": "MSRV 与依赖正本（trit-core/trit-orch 的 pin rev）：换 pin 就是换语义来源",
-      "must_contain": ["rust-version = \"1.88\"", "rev = \"79542df8ad3ffbf598f90cfdc09dc8df0018c144\""]
+      "why": "MSRV 与依赖正本（trit-core/trit-orch 的 pin 仓与 rev）：换 pin 就是换语义来源，换仓更是换正本",
+      "must_contain": ["rust-version = \"1.88\"", "git = \"https://github.com/bfxh/trit-agent-kernel\"", "rev = \"c17201d125c778a531712430cbe665625ee37db6\""]
     }
   ],
   "limits": {"max_l2_files": 25, "max_added_lines": 2500},
