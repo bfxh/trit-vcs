@@ -43,8 +43,8 @@
     },
     {
       "path": "Cargo.toml",
-      "why": "MSRV 与依赖正本（trit-core/trit-orch 的 pin rev）：换 pin 就是换语义来源",
-      "must_contain": ["rust-version = \"1.88\"", "rev = \"79542df8ad3ffbf598f90cfdc09dc8df0018c144\""]
+      "why": "MSRV 与依赖正本（trit-core/trit-orch 的 pin 仓、rev 与工具链地板）：换 pin 就是换语义来源",
+      "must_contain": ["rust-version = \"1.89\"", "git = \"https://github.com/bfxh/trit\"", "rev = \"d26681d8c43a0e2bb4d172c09e6a8a24f5e35986\""]
     }
   ],
   "limits": {"max_l2_files": 25, "max_added_lines": 2500},
