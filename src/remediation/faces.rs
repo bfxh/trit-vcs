@@ -83,6 +83,8 @@ pub fn kind_bundle(err: &BundleError) -> &'static str {
         BundleError::Truncated => "bundle_truncated",
         BundleError::Corrupt { .. } => "bundle_corrupt_object",
         BundleError::MissingTree(_) => "bundle_missing_tree",
+        BundleError::TooManyObjects(_) => "bundle_too_many_objects",
+        BundleError::ObjectTooLarge { .. } | BundleError::Alloc { .. } => "bundle_object_too_large",
     }
 }
 
@@ -120,6 +122,13 @@ pub fn commands_bundle(err: &BundleError, ctx: Context<'_>) -> Vec<String> {
                 "{VCS} export <树id> --out <包文件> --repo <源仓>   # 不带 --prefix 重导（前缀包只带清单）"
             ),
         ],
+        BundleError::TooManyObjects(_)
+        | BundleError::ObjectTooLarge { .. }
+        | BundleError::Alloc { .. } => {
+            vec![format!(
+                "{VCS} export <树id> --out <包文件> --repo <源仓>   # 包声明了不合理的对象数/长度，按源仓重导，不要改包文件"
+            )]
+        }
     }
 }
 
