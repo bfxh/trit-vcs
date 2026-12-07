@@ -13,7 +13,7 @@
 //! - 每连接读写超时，连接数上限，超出回 503 而不是把线程堆爆。
 
 use std::collections::BTreeMap;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -285,6 +285,9 @@ struct State {
     max_body: u64,
     connections: Arc<AtomicUsize>,
     max_connections: usize,
+    /// 鉴权失败按来源限速：同一来源每个窗口只落一条，另有总量上限。
+    denied_log: Mutex<BTreeMap<String, (u64, u32)>>,
+    denied_count: AtomicUsize,
     stop: Arc<AtomicBool>,
     read_timeout: Duration,
 }
@@ -327,6 +330,8 @@ impl Server {
             max_body: config.max_body,
             connections: Arc::new(AtomicUsize::new(0)),
             max_connections: config.max_connections.max(1),
+            denied_log: Mutex::new(BTreeMap::new()),
+            denied_count: AtomicUsize::new(0),
             stop: stop.clone(),
             read_timeout: config.read_timeout,
         });
@@ -419,7 +424,9 @@ fn handle_conn(stream: TcpStream, state: &Arc<State>) -> Result<(), NetError> {
             } else {
                 "missing_token"
             };
-            if auth::attempt_should_be_logged(&request) {
+            if auth::attempt_should_be_logged(&request)
+                && auth::reserve_denied_slot(state, &request)
+            {
                 auth::record_denied(state, &request, reason);
             }
             // 401 在读完 body 前就回，Windows 上服务端带着未读数据关连接会发 RST，
@@ -694,70 +701,8 @@ pub fn ct_eq(left: &[u8], right: &[u8]) -> bool {
     diff == 0
 }
 
-fn respond_json(
-    stream: &mut TcpStream,
-    status: u16,
-    kind: &str,
-    message: &str,
-    extra: &[(&str, &str)],
-) -> Result<(), NetError> {
-    let value = serde_json::json!({"ok": status < 400, "kind": kind, "message": message});
-    respond_with_headers(stream, status, &value, extra)
-}
-
-fn respond_json_value(
-    stream: &mut TcpStream,
-    status: u16,
-    value: &serde_json::Value,
-    extra: &[(&str, &str)],
-) -> Result<(), NetError> {
-    respond_with_headers(stream, status, value, extra)
-}
-
-fn respond_with_headers(
-    stream: &mut TcpStream,
-    status: u16,
-    value: &serde_json::Value,
-    extra: &[(&str, &str)],
-) -> Result<(), NetError> {
-    let body = serde_json::to_vec(value).unwrap_or_else(|_| b"{}".to_vec());
-    let reason = match status {
-        200 => "OK",
-        400 => "Bad Request",
-        401 => "Unauthorized",
-        404 => "Not Found",
-        409 => "Conflict",
-        413 => "Payload Too Large",
-        503 => "Service Unavailable",
-        _ => "Internal Server Error",
-    };
-    let mut head = format!(
-        "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n",
-        body.len()
-    );
-    for (name, value) in extra {
-        head.push_str(&format!("{name}: {value}\r\n"));
-    }
-    head.push_str("\r\n");
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(&body)?;
-    Ok(())
-}
-
-fn respond_remote(
-    stream: &mut TcpStream,
-    err: &crate::remote::RemoteError,
-    request: &Request,
-) -> Result<(), NetError> {
-    let status = err.status();
-    respond_json(
-        stream,
-        status,
-        err.kind(),
-        &err.to_string(),
-        &request.correlation_headers(),
-    )
-}
+mod respond;
+use self::respond::{respond_json, respond_json_value, respond_remote};
 
 // ---- 客户端 ----
 

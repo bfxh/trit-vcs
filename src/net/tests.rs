@@ -2,7 +2,7 @@
 
 use super::*;
 use serde_json::Value;
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 
 #[test]
 fn ct_eq_is_length_safe_and_exact() {
@@ -66,7 +66,9 @@ fn non_ascii_percent_query_does_not_leak_connection_slot() {
     config.max_connections = 1;
     let server = Server::start(config).unwrap();
     let bad = raw_get_path(server.addr(), "0123456789abcdef", "/v1/health?x=%aé");
-    assert!(!bad.contains("503"), "{bad}");
+    // 只看状态行：`X-Trit-Request-Id` 是十六进制串，里面完全可能出现 "503" 子串
+    // （实测 `...4a0503b5...` 就撞上过），按整段 `contains` 判会偶发假红。
+    assert!(!bad.starts_with("HTTP/1.1 503"), "{bad}");
     let ok = raw_get(server.addr(), "0123456789abcdef");
     assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
     server.shutdown();
@@ -306,6 +308,40 @@ fn denied_auth_returns_the_same_request_id_without_trusting_client_actor() {
     assert!(denied.payload["actor"].is_null());
     assert_eq!(denied.payload["source"], "127.0.0.1");
     assert_eq!(denied.payload["status"], 401);
+    server.shutdown();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn repeated_denied_auth_is_sampled_and_path_is_truncated() {
+    let root = std::env::temp_dir().join(format!(
+        "trit-vcs-net-auth-budget-{}-{}",
+        std::process::id(),
+        auth::request_id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut config = Config::new(root.join("central"), "127.0.0.1:0", "0123456789abcdef");
+    config.actor = Some("qoder:ci".to_string());
+    let server = Server::start(config).unwrap();
+    let long_path = format!("/{}", "A".repeat(7000));
+    for _ in 0..2 {
+        let response = raw_get_path_with_token(server.addr(), "wrong-token-0000", &long_path);
+        assert!(response.starts_with("HTTP/1.1 401"), "{response}");
+    }
+
+    let central = crate::repo::Repo::open(root.join("central")).unwrap();
+    let denied: Vec<_> = central
+        .journal()
+        .events()
+        .iter()
+        .filter(|event| event.kind == "auth" && event.payload["decision"] == "denied")
+        .collect();
+    assert_eq!(denied.len(), 1, "同一来源同一窗口只落一条");
+    assert_eq!(denied[0].payload["path_bytes"], long_path.len() as u64);
+    assert_eq!(denied[0].payload["path_truncated"], true);
+    let stored = denied[0].payload["path"].as_str().unwrap();
+    assert!(stored.len() <= auth::MAX_AUDIT_PATH_BYTES + 3, "{stored:?}");
+    assert!(stored.ends_with('…'), "{stored:?}");
     server.shutdown();
     let _ = std::fs::remove_dir_all(&root);
 }

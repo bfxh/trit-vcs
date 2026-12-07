@@ -12,6 +12,14 @@ use crate::hash::Hash;
 
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(0);
 
+/// 鉴权失败按来源 IP 限速：每 60 秒一条；整台服务最多落 10,000 条。
+/// 这样既有审计证据，又不会让未鉴权请求把 journal 无限写大。
+const DENIED_WINDOW_MS: u64 = 60_000;
+const DENIED_PER_WINDOW: u32 = 1;
+const DENIED_TOTAL_MAX: usize = 10_000;
+const DENIED_SOURCE_MAX: usize = 1024;
+/// 审计事件里只保留路径前缀；原始长度单独记，7 KB 用户输入不再原样落盘。
+pub(super) const MAX_AUDIT_PATH_BYTES: usize = 256;
 fn wall_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -52,6 +60,50 @@ pub(super) fn attempt_should_be_logged(request: &Request) -> bool {
         || (request.method == "POST" && request.path == "/v1/publish")
 }
 
+/// 未鉴权失败是否还有落账预算。返回 `false` 时请求照常 401，只是不写审计，
+/// 避免单来源或全局把 journal 刷爆。
+pub(super) fn reserve_denied_slot(state: &Arc<State>, request: &Request) -> bool {
+    if state.denied_count.load(Ordering::Relaxed) >= DENIED_TOTAL_MAX {
+        return false;
+    }
+    let source = request
+        .source
+        .clone()
+        .unwrap_or_else(|| "unknown".to_string());
+    let now = wall_ms();
+    let mut log = state
+        .denied_log
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    if log.len() > DENIED_SOURCE_MAX {
+        log.retain(|_, (start, _)| now.saturating_sub(*start) < DENIED_WINDOW_MS);
+    }
+    if log.len() >= DENIED_SOURCE_MAX && !log.contains_key(&source) {
+        return false;
+    }
+    let entry = log.entry(source).or_insert((now, 0));
+    if now.saturating_sub(entry.0) >= DENIED_WINDOW_MS {
+        *entry = (now, 0);
+    }
+    if entry.1 >= DENIED_PER_WINDOW {
+        return false;
+    }
+    entry.1 += 1;
+    state.denied_count.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+fn audit_path(path: &str) -> (String, bool) {
+    if path.len() <= MAX_AUDIT_PATH_BYTES {
+        return (path.to_string(), false);
+    }
+    let mut end = MAX_AUDIT_PATH_BYTES;
+    while !path.is_char_boundary(end) {
+        end -= 1;
+    }
+    (format!("{}…", &path[..end]), true)
+}
+
 pub(super) fn record_denied(state: &Arc<State>, request: &Request, reason: &str) {
     record(state, request, "denied", Some(reason));
 }
@@ -78,12 +130,15 @@ fn record(state: &Arc<State>, request: &Request, decision: &str, reason: Option<
         }
     };
     let state_after = state_before.clone();
+    let (path, path_truncated) = audit_path(&request.path);
     let mut payload = serde_json::json!({
         "schema": "trit-auth-v2",
         "action": "auth",
         "decision": decision,
         "method": request.method,
-        "path": request.path,
+        "path": path,
+        "path_bytes": request.path.len(),
+        "path_truncated": path_truncated,
         "request_id": request.request_id,
         "actor": request.actor,
         // 只记 TCP 对端 IP，不记临时端口；反代部署时这里就是反代地址。
