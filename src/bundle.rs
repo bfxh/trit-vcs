@@ -15,6 +15,11 @@ use crate::store::{Store, StoreError};
 pub const MAGIC: &[u8; 4] = b"TVBD";
 pub const SCHEMA: u32 = 1;
 
+/// 包里的单个对象上限；块级对象按 64 KiB 切，64 MiB 已经留足树/文件映射的空间。
+const MAX_OBJECT_BYTES: usize = 64 * 1024 * 1024;
+/// 与传输面 `Limits::max_objects` 同口径，防止空包声明超大计数拖着循环空转。
+const MAX_OBJECTS: usize = 1_000_000;
+
 #[derive(Debug, thiserror::Error)]
 pub enum BundleError {
     #[error("io: {0}")]
@@ -31,6 +36,12 @@ pub enum BundleError {
     Corrupt { expected: String, actual: String },
     #[error("包声明了树 {0}，但包里没有它")]
     MissingTree(String),
+    #[error("包声明对象数 {0} 超过上限 {MAX_OBJECTS}")]
+    TooManyObjects(usize),
+    #[error("包声明对象长度 {len} 超过上限 {max}")]
+    ObjectTooLarge { len: usize, max: usize },
+    #[error("对象长度 {len} 无法分配")]
+    Alloc { len: usize },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -270,6 +281,9 @@ pub fn import<R: Read>(store: &Store, input: &mut R) -> Result<ImportStats, Bund
     let tree = Hash::from_bytes(tree_bytes);
     let _files = read_u32(input)?;
     let blob_count = read_u32(input)? as usize;
+    if blob_count > MAX_OBJECTS {
+        return Err(BundleError::TooManyObjects(blob_count));
+    }
 
     let mut stats = ImportStats {
         tree: Some(tree),
@@ -280,7 +294,17 @@ pub fn import<R: Read>(store: &Store, input: &mut R) -> Result<ImportStats, Bund
         read_exact(input, &mut id_bytes)?;
         let id = Hash::from_bytes(id_bytes);
         let len = read_u32(input)? as usize;
-        let mut payload = vec![0u8; len];
+        if len > MAX_OBJECT_BYTES {
+            return Err(BundleError::ObjectTooLarge {
+                len,
+                max: MAX_OBJECT_BYTES,
+            });
+        }
+        let mut payload = Vec::new();
+        payload
+            .try_reserve_exact(len)
+            .map_err(|_| BundleError::Alloc { len })?;
+        payload.resize(len, 0);
         read_exact(input, &mut payload)?;
         let actual = Hash::of(&payload);
         if actual != id {
@@ -506,6 +530,33 @@ mod tests {
         assert_eq!(repeat.received, 0, "重复导入不产生第二次写入");
         assert_eq!(repeat.skipped, full.objects);
         assert_eq!(repeat.bytes, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn oversized_object_length_and_count_are_rejected() {
+        let root = temp("bounds");
+        let dst = Repo::init(root.join("dst")).unwrap();
+        let header = |blob_count: u32, object_len: u32| {
+            let mut bytes = Vec::new();
+            bytes.extend_from_slice(MAGIC);
+            bytes.extend_from_slice(&SCHEMA.to_le_bytes());
+            bytes.extend_from_slice(&[0u8; 32]);
+            bytes.extend_from_slice(&0u32.to_le_bytes());
+            bytes.extend_from_slice(&blob_count.to_le_bytes());
+            bytes.extend_from_slice(&[0u8; 32]);
+            bytes.extend_from_slice(&object_len.to_le_bytes());
+            bytes
+        };
+
+        assert!(matches!(
+            import(dst.store(), &mut header(1, u32::MAX).as_slice()),
+            Err(BundleError::ObjectTooLarge { .. })
+        ));
+        assert!(matches!(
+            import(dst.store(), &mut header(u32::MAX, 0).as_slice()),
+            Err(BundleError::TooManyObjects(_))
+        ));
         let _ = std::fs::remove_dir_all(&root);
     }
 
