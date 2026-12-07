@@ -500,6 +500,16 @@
   "target": "lib"
  },
  {
+  "name": "vcs: 单行头不检查剩余预算（超长请求行继续吃内存）",
+  "file": "src/net/request.rs",
+  "old": "        if buf.len() > remaining {\n            return Err(NetError::HeadTooLarge);\n        }",
+  "new": "        if false {\n            return Err(NetError::HeadTooLarge);\n        }",
+  "filter": "net::request::tests::head_line_rejects_oversized_input_without_consuming_the_whole_line",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
   "name": "vcs: 测试命令不认 crates/ 前缀（脚本路径也拼 cargo test）",
   "file": "src/techmap.rs",
   "old": "    let crate_name = path.strip_prefix(\"crates/\")?.split('/').next()?;",
@@ -1496,6 +1506,16 @@
   "old": "        (Some(actual), Some(expected)) if actual != expected => push_issue(",
   "new": "        (Some(actual), Some(expected)) if false => push_issue(",
   "filter": "manual_head_write_without_event_is_caught",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: 交接包 manifest/部件长度不设上限（12 字节包申请 4 GiB）",
+  "file": "src/handoff_bundle.rs",
+  "old": "    if len > max {\n        return Err(HandoffError::Manifest(format!(\n            \"{label} 长度 {len} 超过上限 {max}\"\n        )));\n    }",
+  "new": "    if false {\n        return Err(HandoffError::Manifest(format!(\n            \"{label} 长度 {len} 超过上限 {max}\"\n        )));\n    }",
+  "filter": "handoff_bundle::tests::oversized_manifest_and_component_lengths_are_rejected",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"
