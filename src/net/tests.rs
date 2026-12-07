@@ -2,7 +2,7 @@
 
 use super::*;
 use serde_json::Value;
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 
 #[test]
 fn ct_eq_is_length_safe_and_exact() {
@@ -66,7 +66,9 @@ fn non_ascii_percent_query_does_not_leak_connection_slot() {
     config.max_connections = 1;
     let server = Server::start(config).unwrap();
     let bad = raw_get_path(server.addr(), "0123456789abcdef", "/v1/health?x=%aé");
-    assert!(!bad.contains("503"), "{bad}");
+    // 只看状态行：`X-Trit-Request-Id` 是十六进制串，里面完全可能出现 "503" 子串
+    // （实测 `...4a0503b5...` 就撞上过），按整段 `contains` 判会偶发假红。
+    assert!(!bad.starts_with("HTTP/1.1 503"), "{bad}");
     let ok = raw_get(server.addr(), "0123456789abcdef");
     assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
     server.shutdown();

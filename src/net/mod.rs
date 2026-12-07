@@ -13,7 +13,7 @@
 //! - 每连接读写超时，连接数上限，超出回 503 而不是把线程堆爆。
 
 use std::collections::BTreeMap;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Read};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -701,70 +701,8 @@ pub fn ct_eq(left: &[u8], right: &[u8]) -> bool {
     diff == 0
 }
 
-fn respond_json(
-    stream: &mut TcpStream,
-    status: u16,
-    kind: &str,
-    message: &str,
-    extra: &[(&str, &str)],
-) -> Result<(), NetError> {
-    let value = serde_json::json!({"ok": status < 400, "kind": kind, "message": message});
-    respond_with_headers(stream, status, &value, extra)
-}
-
-fn respond_json_value(
-    stream: &mut TcpStream,
-    status: u16,
-    value: &serde_json::Value,
-    extra: &[(&str, &str)],
-) -> Result<(), NetError> {
-    respond_with_headers(stream, status, value, extra)
-}
-
-fn respond_with_headers(
-    stream: &mut TcpStream,
-    status: u16,
-    value: &serde_json::Value,
-    extra: &[(&str, &str)],
-) -> Result<(), NetError> {
-    let body = serde_json::to_vec(value).unwrap_or_else(|_| b"{}".to_vec());
-    let reason = match status {
-        200 => "OK",
-        400 => "Bad Request",
-        401 => "Unauthorized",
-        404 => "Not Found",
-        409 => "Conflict",
-        413 => "Payload Too Large",
-        503 => "Service Unavailable",
-        _ => "Internal Server Error",
-    };
-    let mut head = format!(
-        "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n",
-        body.len()
-    );
-    for (name, value) in extra {
-        head.push_str(&format!("{name}: {value}\r\n"));
-    }
-    head.push_str("\r\n");
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(&body)?;
-    Ok(())
-}
-
-fn respond_remote(
-    stream: &mut TcpStream,
-    err: &crate::remote::RemoteError,
-    request: &Request,
-) -> Result<(), NetError> {
-    let status = err.status();
-    respond_json(
-        stream,
-        status,
-        err.kind(),
-        &err.to_string(),
-        &request.correlation_headers(),
-    )
-}
+mod respond;
+use self::respond::{respond_json, respond_json_value, respond_remote};
 
 // ---- 客户端 ----
 
