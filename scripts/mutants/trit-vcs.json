@@ -3511,6 +3511,16 @@
   "target": "lib"
  },
  {
+  "name": "vcs: chunk 解压输出不设上限（zlib 炸弹解出 256 MiB）",
+  "file": "src/delta.rs",
+  "old": "    if out.len() > max {\n        return Err(StoreError::BadMap(format!(\n            \"解压输出超过单对象上限 {max} 字节\"\n        )));\n    }",
+  "new": "    if false {\n        return Err(StoreError::BadMap(format!(\n            \"解压输出超过单对象上限 {max} 字节\"\n        )));\n    }",
+  "filter": "delta::tests::decompression_stops_at_limit",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
   "name": "vcs: 视图签名 key_id 不核对公钥指纹",
   "file": "src/view.rs",
   "old": "        if key_id != public_key_id(&public) {",
@@ -4996,6 +5006,26 @@
   "old": "        let _lock = JournalLock::acquire(&path)?;",
   "new": "        let _lock = ();",
   "filter": "journal::tests::open_waits_for_writer_lock",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: branch update 不判快进（回退/分叉会被放行）",
+  "file": "src/branch.rs",
+  "old": "    if repo.merge_base(&current, target)? != Some(current) {",
+  "new": "    if false {",
+  "filter": "branch::tests::refuses_rewind_and_divergence",
+  "pkg": "trit-vcs",
+  "runner": "cargo",
+  "target": "lib"
+ },
+ {
+  "name": "vcs: branch update 已最新也重写（no-op 变成写事件）",
+  "file": "src/branch.rs",
+  "old": "    if current == *target {",
+  "new": "    if false {",
+  "filter": "branch::tests::up_to_date_is_noop",
   "pkg": "trit-vcs",
   "runner": "cargo",
   "target": "lib"

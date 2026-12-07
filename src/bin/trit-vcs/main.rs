@@ -75,6 +75,7 @@ fn usage() -> ExitCode {
          trit-vcs mcp [--repo PATH]\n  \
          trit-vcs git-import <git目录> [--map FILE] [--first-parent] [--repo PATH]\n  \
          trit-vcs merge <ours提交> <theirs提交> [--base <提交>] [--json] [--repo PATH]\n  \
+         trit-vcs branch update <ref名> <提交id> [--json] [--repo PATH]\n  \
          trit-vcs handoff <提交id> --out <包目录|FILE.tvhp> [--bundle] [--repo PATH]\n  \
          trit-vcs handoff-verify <包目录|FILE.tvhp> [--attestation-key HEX] [--accept-key HEX] [--trust-file FILE] [--require-external-trust] [--require-evidence] [--repo PATH]\n  \
          trit-vcs status [--prefix DIR] [--json] [--budget N] [--repo PATH]\n  \
@@ -453,6 +454,46 @@ fn main() -> ExitCode {
         "git-export" => bridge::export_cmd(&args),
         "git-import" => bridge::import_cmd(&args),
         "mcp" => mcp_serve::serve_cmd(&args),
+        "branch" => {
+            let root = repo_path(&args);
+            let mut repo = match Repo::open(&root) {
+                Ok(repo) => repo,
+                Err(err) => return fail_repo(&err, &root, "", &args),
+            };
+            let parts = positionals(&args, &["--repo"]);
+            if parts.first().map(|s| s.as_str()) != Some("update") || parts.len() < 3 {
+                eprintln!("用法：trit-vcs branch update <ref名> <提交id> [--json] [--repo PATH]");
+                return ExitCode::from(2);
+            }
+            let Some(target) = trit_vcs::Hash::from_hex(&parts[2]) else {
+                return fail(format!("提交 id 不合法：{}", parts[2]));
+            };
+            match trit_vcs::branch::update_branch(&mut repo, &parts[1], &target) {
+                Ok(outcome) => {
+                    if has(&args, "--json") {
+                        let (status, commit) = match &outcome {
+                            trit_vcs::branch::BranchUpdate::Created { to } => ("created", *to),
+                            trit_vcs::branch::BranchUpdate::UpToDate { at } => ("up_to_date", *at),
+                            trit_vcs::branch::BranchUpdate::Advanced { to, .. } => {
+                                ("advanced", *to)
+                            }
+                        };
+                        verdict::print_json(
+                            serde_json::json!({
+                                "status": status,
+                                "name": parts[1],
+                                "commit": commit.to_hex(),
+                            }),
+                            &args,
+                        )
+                    } else {
+                        println!("{}", outcome.describe(&parts[1]));
+                        ExitCode::SUCCESS
+                    }
+                }
+                Err(err) => fail_err(&err, &root, "", &args),
+            }
+        }
         "merge" => {
             let root = repo_path(&args);
             let mut repo = match Repo::open(&root) {

@@ -388,29 +388,36 @@ dependencies = [
 [[package]]
 name = "trit-core"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=79542df8ad3ffbf598f90cfdc09dc8df0018c144#79542df8ad3ffbf598f90cfdc09dc8df0018c144"
+source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
 dependencies = [
  "serde",
  "thiserror",
 ]
 
 [[package]]
+name = "trit-log"
+version = "0.12.0"
+source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
+
+[[package]]
 name = "trit-ops"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=79542df8ad3ffbf598f90cfdc09dc8df0018c144#79542df8ad3ffbf598f90cfdc09dc8df0018c144"
+source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
 dependencies = [
  "trit-core",
+ "trit-log",
 ]
 
 [[package]]
 name = "trit-orch"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=79542df8ad3ffbf598f90cfdc09dc8df0018c144#79542df8ad3ffbf598f90cfdc09dc8df0018c144"
+source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
 dependencies = [
  "serde",
  "serde_json",
  "thiserror",
  "trit-core",
+ "trit-log",
  "trit-ops",
  "trit-schedule",
 ]
@@ -418,7 +425,7 @@ dependencies = [
 [[package]]
 name = "trit-schedule"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=79542df8ad3ffbf598f90cfdc09dc8df0018c144#79542df8ad3ffbf598f90cfdc09dc8df0018c144"
+source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
 dependencies = [
  "serde",
  "serde_json",

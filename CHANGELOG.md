@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+### Changed
+- 依赖 pin 追到三进制主库 `bfxh/trit` 的 `main`：`trit-core` / `trit-orch` 从 `79542df8`
+  （2026-11-23）抬到 `d26681d8`（2026-12-06，含 `prove` 自动流水线的规模闸、`--mod-n`
+  与自包含证书那串 #1145–#1159）。`Cargo.lock` 随之多出 `trit-log`。本仓用到的
+  `Claim` / `ClaimStore` / `paths_overlap` / `Ternary` 签名没变，代码零改动。
+- MSRV 从 1.88 抬到 1.89：主库 workspace 自 2026-11-24（#640）起就声明 1.89，继续声称 1.88
+  等于把 pin 卡在主库 11-24 之前那一小段（当时离 `79542df8` 只有 3 个提交）。CI 的 MSRV job
+  与 `.github/required-checks.txt` 同步改成 `MSRV (1.89)`（`dtolnay/rust-toolchain@1.89.0`）；
+  分支保护里的必需检查名一并换成 `MSRV (1.89)`，否则 PR 会等一个永不出现的 status。
+  测试 510 条、mutation 502 条。
+
+### Added
+- 新增 `branch update <ref名> <提交id>`（`src/branch.rs`）：把命名 ref 快进到目标提交，
+  `target` 是当前值的后代才允许；回退、分叉、目标不存在一律 `NonFastForward` 拒绝，
+  不静默改写。已指向目标时是 no-op（不写事件、`state_digest` 不变）。ref 是标签，
+  只动 `.tritvcs/refs/<名字>`，不切工作树、不动 HEAD。新增 5 条测试。
+
 ### Fixed
 - 修复 Windows 盘符路径逃逸（#60）：`safe_join` 改用 `Path::components`，拒绝
   `Prefix`/`RootDir`/`ParentDir` 以及含 `:` 的路径段，覆盖盘符加正斜杠、
