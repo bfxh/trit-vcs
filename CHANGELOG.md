@@ -6,6 +6,8 @@
 ## [Unreleased]
 
 ### Changed
+- `serde_json` 1.0.154 → 1.0.157：对齐主库 #1175，清掉落在 1.0.154 上的两条 HIGH advisory。
+  纯补丁级升级，`Cargo.lock` 只动这一个包，接口与行为无变化。
 - 依赖 pin 追到三进制主库 `bfxh/trit` 的 `main`：`trit-core` / `trit-orch` 从 `79542df8`
   （2026-11-23）抬到 `d26681d8`（2026-12-06，含 `prove` 自动流水线的规模闸、`--mod-n`
   与自包含证书那串 #1145–#1159）。`Cargo.lock` 随之多出 `trit-log`。本仓用到的
