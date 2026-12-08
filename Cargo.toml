@@ -20,7 +20,7 @@ path = "src/bin/trit-vcs/main.rs"
 trit-core = { git = "https://github.com/bfxh/trit", rev = "a68b4e98696816ef780cbf30a259a7767693e1dc", package = "trit-core" }
 trit-orch = { git = "https://github.com/bfxh/trit", rev = "a68b4e98696816ef780cbf30a259a7767693e1dc", package = "trit-orch" }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 blake3 = "1.5"
 flate2 = "1.0"

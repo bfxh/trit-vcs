@@ -5,14 +5,19 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
+  # 合并队列：队列里的条目跑在「main + 本批 PR 合成后的树」上，`github.ref` 是
+  # `refs/heads/gh-readonly-queue/main/...`。必需检查必须两种事件都报 status，
+  # 否则开了 Require merge queue 之后每个 PR 都会永远等一个不出现的检查。
+  merge_group:
 
 permissions:
   contents: read
 
 # 同一分支再推一笔就取消上一轮：旧 run 的结果没人看，留着只占并发额度，还让人误判"还在跑"。
+# 队列条目例外 —— 它的 ref 每次都是新造的，取消只会把队列里那条打成失败。
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,10 +40,16 @@ jobs:
       - run: python scripts/change_policy.py --self-test
       - run: python scripts/repo_triage.py --self-test
       - name: grade this change (PR)
+        # 只在 pull_request 上判标签与分级：`approved:contract` / `approved:big-diff`
+        # 是挂在 PR 上的，队列事件里读不到。队列条目的准入已经由 PR 那次检查决定过，
+        # 这里不重复判，也不会因此放宽 —— 没有 PR 就进不了队列。
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python scripts/change_policy.py --base "$BASE_SHA" --event "$GITHUB_EVENT_PATH"
+      - name: 队列里不重判标签（说明）
+        if: github.event_name == 'merge_group'
+        run: echo "merge_group：标签门已在 PR 上判过，这里只跑自测；合成树由后面的必需检查覆盖。"
 
   check:
     name: fmt + clippy + test (${{ matrix.os }})
@@ -114,12 +125,13 @@ jobs:
       - name: Collect changed targets
         id: crates
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # 队列条目没有 pull_request 载荷，基线取 merge_group.base_sha（入队时的 main）。
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           FACE: ${{ matrix.target }}
         run: bash scripts/mutation_targets.sh "$FACE" "${BASE_SHA:-origin/main}" >> "$GITHUB_OUTPUT"
       - name: 采集器不许静默空跑
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           ARGS: ${{ steps.crates.outputs.args }}
           FACE_STATUS: ${{ matrix.target }}
         run: |
