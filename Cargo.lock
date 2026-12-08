@@ -388,30 +388,39 @@ dependencies = [
 [[package]]
 name = "trit-core"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
+source = "git+https://github.com/bfxh/trit?rev=a68b4e98696816ef780cbf30a259a7767693e1dc#a68b4e98696816ef780cbf30a259a7767693e1dc"
 dependencies = [
  "serde",
  "thiserror",
 ]
 
 [[package]]
+name = "trit-fsguard"
+version = "0.12.0"
+source = "git+https://github.com/bfxh/trit?rev=a68b4e98696816ef780cbf30a259a7767693e1dc#a68b4e98696816ef780cbf30a259a7767693e1dc"
+dependencies = [
+ "windows-sys",
+]
+
+[[package]]
 name = "trit-log"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
+source = "git+https://github.com/bfxh/trit?rev=a68b4e98696816ef780cbf30a259a7767693e1dc#a68b4e98696816ef780cbf30a259a7767693e1dc"
 
 [[package]]
 name = "trit-ops"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
+source = "git+https://github.com/bfxh/trit?rev=a68b4e98696816ef780cbf30a259a7767693e1dc#a68b4e98696816ef780cbf30a259a7767693e1dc"
 dependencies = [
  "trit-core",
+ "trit-fsguard",
  "trit-log",
 ]
 
 [[package]]
 name = "trit-orch"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
+source = "git+https://github.com/bfxh/trit?rev=a68b4e98696816ef780cbf30a259a7767693e1dc#a68b4e98696816ef780cbf30a259a7767693e1dc"
 dependencies = [
  "serde",
  "serde_json",
@@ -425,7 +434,7 @@ dependencies = [
 [[package]]
 name = "trit-schedule"
 version = "0.12.0"
-source = "git+https://github.com/bfxh/trit?rev=d26681d8c43a0e2bb4d172c09e6a8a24f5e35986#d26681d8c43a0e2bb4d172c09e6a8a24f5e35986"
+source = "git+https://github.com/bfxh/trit?rev=a68b4e98696816ef780cbf30a259a7767693e1dc#a68b4e98696816ef780cbf30a259a7767693e1dc"
 dependencies = [
  "serde",
  "serde_json",
@@ -491,6 +500,21 @@ name = "winapi-x86_64-pc-windows-gnu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-sys"
+version = "0.61.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+dependencies = [
+ "windows-link",
+]
 
 [[package]]
 name = "wit-bindgen"
