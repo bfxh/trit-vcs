@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # 这道的 `trit-core K3 specs (pinned rev)` 是必需检查，队列条目同样要报 status。
+  merge_group:
   workflow_dispatch:
 
 permissions:

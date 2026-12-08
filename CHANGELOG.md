@@ -6,6 +6,12 @@
 ## [Unreleased]
 
 ### Changed
+- CI 三个必需检查 workflow（`ci.yml` / `verified-core.yml`）接 `merge_group` 事件：队列条目跑在
+  「main + 本批 PR」的合成树上，`github.ref` 是 `refs/heads/gh-readonly-queue/main/...`。
+  必需检查必须两种事件都报 status，否则开了 Require merge queue 之后每个 PR 都会等一个
+  永不出现的检查。`ci.yml` 的 `concurrency` 对队列条目不取消；变异门的基线回退到
+  `merge_group.base_sha`；标签门在队列里不重判（标签挂在 PR 上、队列事件读不到，
+  准入已由 PR 那一次判定过）。队列开关本身要仓库 admin，未在本次改动里打开。
 - 依赖 pin 追到三进制主库 `bfxh/trit` 的 `main`：`trit-core` / `trit-orch` 从 `79542df8`
   （2026-11-23）抬到 `d26681d8`（2026-12-06，含 `prove` 自动流水线的规模闸、`--mod-n`
   与自包含证书那串 #1145–#1159）。`Cargo.lock` 随之多出 `trit-log`。本仓用到的
