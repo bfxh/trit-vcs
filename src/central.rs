@@ -89,14 +89,19 @@ pub fn publish(
     let previous = central.ref_commit(name)?;
     let mut forced = false;
     if let Some(current) = previous {
-        let descendant =
-            current == resolved || central.merge_base(&resolved, &current)? == Some(current);
+        let base = if current == resolved {
+            Some(current)
+        } else {
+            central.merge_base(&resolved, &current)?
+        };
+        let descendant = base == Some(current);
         if !descendant {
             if !force {
                 return Err(CentralError::Repo(RepoError::NonFastForward {
                     name: name.to_string(),
                     current: current.short(),
                     incoming: resolved.short(),
+                    kind: crate::repo::classify_non_fast_forward(base, resolved),
                 }));
             }
             forced = true;
@@ -198,6 +203,7 @@ pub fn pull(
                         name: name.to_string(),
                         current: head.short(),
                         incoming: commit.short(),
+                        kind: crate::repo::classify_non_fast_forward(base, commit),
                     }));
                 }
                 force_reason = Some("non_fast_forward");

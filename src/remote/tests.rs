@@ -650,7 +650,7 @@ fn wrong_token_and_non_fast_forward_are_loud() {
         .expect("非快进 publish 必须留下 deny 事件");
     assert_eq!(deny.payload["action"], "publish");
     assert_eq!(deny.payload["decision"], "denied");
-    assert_eq!(deny.payload["reason"], "non_fast_forward");
+    assert_eq!(deny.payload["reason"], "non_fast_forward_diverged");
     assert_eq!(deny.payload["detail"]["ref"], "main");
     assert_eq!(
         deny.payload["state_before"], deny.payload["state_after"],

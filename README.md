@@ -29,14 +29,15 @@
 ## 明确没做的（别当成已具备）
 
 - **网络只有 v0：明文 HTTP、无 TLS、多 bearer token**。`serve` 只该绑回环；跨机请套 SSH 隧道或反代，
-  鉴权只是"若干条 Bearer token"，每条可映射一个审计 actor；没有多租户隔离、没有按路径授权，也没有证书。
-  服务端 token 文件逐行写 `<token> [actor]`，同一个 token 只出现一次；未逐行写 actor 的条目退回
-  `serve --actor` 的全局身份，仍未配置时如实记 `bearer:unidentified`。成功与失败鉴权都落 `auth`
+  鉴权只是"若干条 Bearer token"，每条可映射一个审计 actor 并可限制可写 ref；没有多租户隔离、没有按路径授权，也没有证书。
+  服务端 token 文件逐行写 `<token> [actor] [allow=p1,p2] [deny=p1,p2]`，同一个 token 只出现一次；未逐行写 actor 的条目退回
+  `serve --actor` 的全局身份，仍未配置时如实记 `bearer:unidentified`。`allow=/deny=` 的模式只允许 ASCII 字母数字与 `. _ - * ?`，
+  `*` 匹配任意长度、`?` 匹配单字符，deny 命中优先于 allow；不写这两个字段时兼容旧行为（可写任意 ref）。publish 被 ACL 拒绝回 403
+  `ref_forbidden` 并落 `deny` 事件。成功与失败鉴权都落 `auth`
   事件，带服务端生成的 request id；客户端的 `X-Trit-Actor` 不被采信；响应通过 `X-Trit-Request-Id`
   回传同一关联号。鉴权与 HTTP 拒绝事件另记 `source`：TCP 对端 IP，不记临时端口、不采信
   `X-Forwarded-For`；反代部署时这里只是反代地址，旧事件可缺。带 `source` 的 HTTP `deny` 审计时还要
-  对上前面同 `request_id` 的 `allowed` 鉴权，`source`/`actor` 必须一致；旧无 `source` 的拒绝事件不追溯。该 actor 是 bearer token 对应的部署配置，不是按用户验证的密码学身份；所有 token
-  仍拥有同样的仓库读写权限。失败事件另记原因/401，成功事件不抢报端点最终状态；
+  对上前面同 `request_id` 的 `allowed` 鉴权，`source`/`actor` 必须一致；旧无 `source` 的拒绝事件不追溯。该 actor 是 bearer token 对应的部署配置，不是按用户验证的密码学身份；未配置 ACL 的 token 仍拥有同样的仓库读写权限。失败事件另记原因/401，成功事件不抢报端点最终状态；
   成功 publish/pull 另落 `trit-sync-v1`，用客户端 `op_id` 与服务端 `request_id` 关联源/中央/客户端事件；
   本地同步只有 `op_id`，HTTP 成功响应同时回传 `X-Trit-Request-Id` 与 `X-Trit-Op-Id`。
   token 与请求头不落账。publish 被业务规则拒绝或请求形状错误会落 `deny`（入口/原因/
@@ -77,8 +78,8 @@
 "对象格式自己写"一样——多一层框架就多一层"它的行为谁保证"。
 
 ```sh
-# 服务端：tokens.txt 每行 `<token> [actor]`；空行与 # 注释忽略，最多 256 条
-# 例：0123456789abcdef alice
+# 服务端：tokens.txt 每行 `<token> [actor] [allow=p1,p2] [deny=p1,p2]`；空行与 # 注释忽略，最多 256 条
+# 例：0123456789abcdef alice allow=main,release-* deny=release-secret
 #     fedcba9876543210 bob
 trit-vcs serve --dir ./central --bind 127.0.0.1:7878 --actor qoder:fallback --token-file tokens.txt
 

@@ -64,7 +64,7 @@ pub fn kind(err: &RepoError) -> &'static str {
         RepoError::BadRefName(_) => "bad_ref_name",
         RepoError::BadRef(_) => "bad_ref",
         RepoError::UnknownRef(_) => "unknown_ref",
-        RepoError::NonFastForward { .. } => "non_fast_forward",
+        RepoError::NonFastForward { kind, .. } => kind.code(),
         RepoError::IntentRequired => "intent_required",
         RepoError::IntentInvalid(_) => "intent_invalid",
         RepoError::IntentBaseMismatch { .. } => "intent_base_mismatch",
@@ -166,15 +166,34 @@ pub fn commands(err: &RepoError, ctx: Context<'_>) -> Vec<String> {
             name,
             current,
             incoming,
-        } => vec![
-            format!(
-                "{VCS} pull {name} --central <仓目录> --repo <本地>   # 先把别人的工作拉下来再接着自己的做"
-            ),
-            format!(
-                "在 {current} 之上重做这次提交（{incoming} 与它分叉，直接顶会把别人的历史甩掉）"
-            ),
-            format!("{VCS} publish {name} --central <仓目录> --force   # 只在确定要改写这条线时用"),
-        ],
+            kind,
+        } => {
+            if *kind == crate::repo::NonFastForwardKind::Behind {
+                vec![
+                    format!(
+                        "{VCS} log --json --repo {repo}   # 目标 {incoming} 落后于当前 {current}；ref 已包含它，无需回退"
+                    ),
+                    format!(
+                        "{VCS} branch update {name} <更后的提交> --repo {repo}   # 要往前走请给当前 tip 的后代"
+                    ),
+                    format!(
+                        "{VCS} publish {name} --central <仓目录> --force   # 只在确定要改写这条线时用"
+                    ),
+                ]
+            } else {
+                vec![
+                    format!(
+                        "{VCS} pull {name} --central <仓目录> --repo <本地>   # 先把别人的工作拉下来再接着自己的做"
+                    ),
+                    format!(
+                        "在 {current} 之上重做这次提交（{incoming} 与它分叉，直接顶会把别人的历史甩掉）"
+                    ),
+                    format!(
+                        "{VCS} publish {name} --central <仓目录> --force   # 只在确定要改写这条线时用"
+                    ),
+                ]
+            }
+        }
         RepoError::IntentRequired => vec![format!(
             "{VCS} commit --repo {repo} --goal <这次要达成什么> --accept <可核验的判据> …"
         )],
@@ -283,6 +302,13 @@ mod tests {
                 name: "main".to_string(),
                 current: "aaaa".to_string(),
                 incoming: "bbbb".to_string(),
+                kind: crate::repo::NonFastForwardKind::Diverged,
+            },
+            RepoError::NonFastForward {
+                name: "main".to_string(),
+                current: "bbbb".to_string(),
+                incoming: "aaaa".to_string(),
+                kind: crate::repo::NonFastForwardKind::Behind,
             },
             RepoError::IntentRequired,
             RepoError::IntentInvalid("goal 不能为空".to_string()),
@@ -394,6 +420,7 @@ mod tests {
                 name: "main".to_string(),
                 current: "aaaa".to_string(),
                 incoming: "bbbb".to_string(),
+                kind: crate::repo::NonFastForwardKind::Diverged,
             },
             ctx(),
         );

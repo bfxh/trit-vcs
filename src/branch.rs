@@ -52,11 +52,13 @@ pub fn update_branch(
     if current == *target {
         return Ok(BranchUpdate::UpToDate { at: current });
     }
-    if repo.merge_base(&current, target)? != Some(current) {
+    let base = repo.merge_base(&current, target)?;
+    if base != Some(current) {
         return Err(RepoError::NonFastForward {
             name: name.to_string(),
             current: current.short(),
             incoming: target.short(),
+            kind: crate::repo::classify_non_fast_forward(base, *target),
         });
     }
     repo.set_ref(name, target)?;
@@ -148,14 +150,26 @@ mod tests {
         let theirs = commit(&mut repo, &[("a.txt", "theirs")], Some(base), 1_002);
         repo.set_ref("main", &ours).unwrap();
 
-        // 回退：目标是当前值的祖先
+        // 回退：目标是当前值的祖先 ⇒ behind
         let err = update_branch(&mut repo, "main", &base).unwrap_err();
-        assert!(matches!(err, RepoError::NonFastForward { .. }));
+        assert!(matches!(
+            err,
+            RepoError::NonFastForward {
+                kind: crate::repo::NonFastForwardKind::Behind,
+                ..
+            }
+        ));
         assert_eq!(repo.ref_commit("main").unwrap(), Some(ours));
 
-        // 分叉：互不为祖先
+        // 分叉：互不为祖先 ⇒ diverged
         let err = update_branch(&mut repo, "main", &theirs).unwrap_err();
-        assert!(matches!(err, RepoError::NonFastForward { .. }));
+        assert!(matches!(
+            err,
+            RepoError::NonFastForward {
+                kind: crate::repo::NonFastForwardKind::Diverged,
+                ..
+            }
+        ));
         assert_eq!(repo.ref_commit("main").unwrap(), Some(ours));
     }
 

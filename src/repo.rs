@@ -29,6 +29,40 @@ use crate::witness::{self, Witness, WitnessError};
 
 pub const DIR: &str = ".tritvcs";
 
+/// 非快进的两类原因：目标落后于当前（回退）或与当前分叉（互不为祖先）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NonFastForwardKind {
+    Behind,
+    Diverged,
+}
+
+impl NonFastForwardKind {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Behind => "non_fast_forward_behind",
+            Self::Diverged => "non_fast_forward_diverged",
+        }
+    }
+}
+
+impl std::fmt::Display for NonFastForwardKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Behind => "目标落后于当前（回退）",
+            Self::Diverged => "与当前分叉",
+        })
+    }
+}
+
+/// 判断非快进类型：`merge_base` 等于目标则是回退，否则分叉。
+pub fn classify_non_fast_forward(merge_base: Option<Hash>, target: Hash) -> NonFastForwardKind {
+    if merge_base == Some(target) {
+        NonFastForwardKind::Behind
+    } else {
+        NonFastForwardKind::Diverged
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum RepoError {
     #[error("io: {0}")]
@@ -73,12 +107,13 @@ pub enum RepoError {
     #[error("找不到 ref：{0}")]
     UnknownRef(String),
     #[error(
-        "ref {name} 现在指向 {current}，新提交 {incoming} 不是它的后代——移动它会把别人的工作甩掉（确认要改写加 --force）"
+        "ref {name} 现在指向 {current}，新提交 {incoming} 不能快进（{kind}）；确认要改写加 --force"
     )]
     NonFastForward {
         name: String,
         current: String,
         incoming: String,
+        kind: NonFastForwardKind,
     },
     #[error("仓库策略要求提交带 intent（goal + 至少一条 accept）")]
     IntentRequired,

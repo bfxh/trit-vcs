@@ -571,8 +571,9 @@ mod tests {
             name: "main".to_string(),
             current: "aaaa".to_string(),
             incoming: "bbbb".to_string(),
+            kind: crate::repo::NonFastForwardKind::Diverged,
         });
-        assert_eq!(kind_central(&nff), "non_fast_forward");
+        assert_eq!(kind_central(&nff), "non_fast_forward_diverged");
         assert!(commands_central(&nff, ctx())[0].contains("pull main"));
     }
 
