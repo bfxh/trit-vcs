@@ -782,8 +782,8 @@
  {
   "name": "vcs: 后代判定比错了端点（父提交被当成后代）",
   "file": "src/central.rs",
-  "old": "            current == resolved || central.merge_base(&resolved, &current)? == Some(current);",
-  "new": "            current == resolved || central.merge_base(&resolved, &current)? == Some(resolved);",
+  "old": "        let descendant = base == Some(current);",
+  "new": "        let descendant = base == Some(resolved);",
   "filter": "publish_only_moves_a_ref_forwards",
   "pkg": "trit-vcs",
   "runner": "cargo",
@@ -3553,8 +3553,8 @@
  {
   "name": "vcs: 多 token 全部退回全局 actor（逐条绑定被丢）",
   "file": "src/net/auth.rs",
-  "old": "                binding\n                    .actor\n                    .clone()\n                    .or_else(|| state.actor.clone())\n                    .unwrap_or_else(|| \"bearer:unidentified\".to_string()),",
-  "new": "                state\n                    .actor\n                    .clone()\n                    .unwrap_or_else(|| \"bearer:unidentified\".to_string()),",
+  "old": "                actor: binding\n                    .actor\n                    .clone()\n                    .or_else(|| state.actor.clone())",
+  "new": "                actor: state\n                    .actor\n                    .clone()\n                    .or_else(|| state.actor.clone())",
   "filter": "per_token_bindings_pick_their_own_actor",
   "pkg": "trit-vcs",
   "runner": "cargo",
@@ -5053,7 +5053,7 @@
  {
   "name": "vcs: branch update 不判快进（回退/分叉会被放行）",
   "file": "src/branch.rs",
-  "old": "    if repo.merge_base(&current, target)? != Some(current) {",
+  "old": "    if base != Some(current) {",
   "new": "    if false {",
   "filter": "branch::tests::refuses_rewind_and_divergence",
   "pkg": "trit-vcs",
