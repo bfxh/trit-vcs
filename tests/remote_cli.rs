@@ -576,3 +576,54 @@ fn view_reports_and_checks_server_signer() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn ref_acl_blocks_unauthorized_branches() {
+    let _serial = serial();
+    let root = temp("acl");
+    let token_file = root.join("token.txt");
+    fs::write(
+        &token_file,
+        format!("{TOKEN} alice allow=main,release-* deny=release-secret\n"),
+    )
+    .unwrap();
+    let src = root.join("src");
+    init(&src);
+    commit(&src, "first", &[("a.txt", "a\n")]);
+    let server = serve(&root, &token_file);
+
+    let publish = |name: &str| {
+        run(
+            &src,
+            &[
+                "publish",
+                name,
+                "--remote",
+                &server.base,
+                "--token-file",
+                token_file.to_str().unwrap(),
+            ],
+        )
+    };
+
+    let allowed = publish("main");
+    assert!(allowed.status.success(), "{}", stderr(&allowed));
+
+    for denied_ref in ["dev", "release-secret"] {
+        let denied = publish(denied_ref);
+        assert!(!denied.status.success(), "{denied_ref} 应被 ACL 拒绝");
+        let err = stderr(&denied);
+        assert!(err.contains("403"), "要带服务端状态码：{err}");
+        assert!(
+            err.contains("ref_forbidden") || err.contains("无权"),
+            "{err}"
+        );
+    }
+
+    // 拒绝不能留下 ref。
+    let central = trit_vcs::repo::Repo::open(root.join("central")).unwrap();
+    assert!(central.ref_commit("main").unwrap().is_some());
+    assert!(central.ref_commit("dev").unwrap().is_none());
+    assert!(central.ref_commit("release-secret").unwrap().is_none());
+    let _ = fs::remove_dir_all(&root);
+}

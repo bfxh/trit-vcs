@@ -31,6 +31,8 @@
   测试 510 条、mutation 502 条。
 
 ### Added
+- `branch update` / `publish` / `pull` 的非快进拒绝拆成两个原因码：`non_fast_forward_behind`（目标落后于当前，回退）与 `non_fast_forward_diverged`（与当前分叉）；HTTP 状态仍是 409，错误文案与 remediation 分别给对应下一步。
+- `serve --token-file` 支持分支维度授权：token 行可加 `allow=main,release-*` / `deny=release-secret`（`*` 任意长度、`?` 单字符，deny 优先）；无 ACL 字段的旧 token 兼容不变。被拒的 publish 回 403 `ref_forbidden` 并落 `deny` 审计事件，不写 ref。
 - 新增 `branch update <ref名> <提交id>`（`src/branch.rs`）：把命名 ref 快进到目标提交，
   `target` 是当前值的后代才允许；回退、分叉、目标不存在一律 `NonFastForward` 拒绝，
   不静默改写。已指向目标时是 no-op（不写事件、`state_digest` 不变）。ref 是标签，

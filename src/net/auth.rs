@@ -33,23 +33,32 @@ pub(super) fn request_id() -> String {
     Hash::of(format!("{}:{now}:{counter}", std::process::id()).as_bytes()).to_hex()
 }
 
+/// 已通过 Bearer 鉴权的身份及其分支写权限。
+pub(super) struct AuthIdentity {
+    pub actor: String,
+    pub allow_refs: Vec<String>,
+    pub deny_refs: Vec<String>,
+}
+
 /// 逐个 token 常量时间比较；全部扫完再返回，避免匹配位置成为额外时序信号。
-/// 命中后主体取该条目的显式 actor，否则退回 `serve --actor` 的全局身份。
+/// 命中后主体取该条目的显式 actor，否则退回 `serve --actor` 的全局身份；ACL 随 token 走。
 pub(super) fn authenticate(
     headers: &BTreeMap<String, String>,
     state: &Arc<State>,
-) -> Option<String> {
+) -> Option<AuthIdentity> {
     let token = super::bearer_token(headers)?;
     let mut matched = None;
     for binding in &state.tokens {
         if super::ct_eq(token.as_bytes(), binding.token.as_bytes()) {
-            matched = Some(
-                binding
+            matched = Some(AuthIdentity {
+                actor: binding
                     .actor
                     .clone()
                     .or_else(|| state.actor.clone())
                     .unwrap_or_else(|| "bearer:unidentified".to_string()),
-            );
+                allow_refs: binding.allow_refs.clone(),
+                deny_refs: binding.deny_refs.clone(),
+            });
         }
     }
     matched

@@ -36,7 +36,9 @@ fn token_source(args: &[String]) -> Result<String, ExitCode> {
     }
 }
 
-/// 每行 `<token> [actor]`；`#` 开头与空行跳过。客户端仍只接受单条。
+/// 每行 `<token> [actor] [allow=p1,p2] [deny=p1,p2]`；`#` 开头与空行跳过。
+/// actor 可省略：若紧跟 token 的字段是 `allow=`/`deny=` 就视为没有 actor。
+/// 客户端仍只接受单条。
 fn parse_token_bindings(raw: &str) -> Result<Vec<TokenBinding>, String> {
     let mut bindings = Vec::new();
     let mut seen = BTreeSet::new();
@@ -49,26 +51,68 @@ fn parse_token_bindings(raw: &str) -> Result<Vec<TokenBinding>, String> {
         let token = fields
             .next()
             .ok_or_else(|| format!("第 {} 行缺 token", index + 1))?;
-        let actor = fields.next();
-        if fields.next().is_some() {
-            return Err(format!(
-                "第 {} 行字段过多：只接受 `<token> [actor]`",
-                index + 1
-            ));
+        let mut actor = None;
+        let mut allow_refs = Vec::new();
+        let mut deny_refs = Vec::new();
+        let mut actor_slot_open = true;
+        for field in fields {
+            if let Some((kind, raw_patterns)) = field.split_once('=') {
+                if kind != "allow" && kind != "deny" {
+                    return Err(format!(
+                        "第 {} 行未知字段 {field:?}：只接受 actor 或 allow=/deny=",
+                        index + 1
+                    ));
+                }
+                let patterns: Vec<&str> = raw_patterns.split(',').collect();
+                if patterns.is_empty() || patterns.iter().any(|item| item.is_empty()) {
+                    return Err(format!("第 {} 行 {kind}= 列表不能为空或含空项", index + 1));
+                }
+                for pattern in patterns {
+                    if !trit_vcs::net::valid_ref_pattern(pattern) {
+                        return Err(format!(
+                            "第 {} 行 ref 通配模式不合法：{pattern:?}（1–64 位 ASCII 字母数字或 . _ - * ?）",
+                            index + 1
+                        ));
+                    }
+                    let target = if kind == "allow" {
+                        &mut allow_refs
+                    } else {
+                        &mut deny_refs
+                    };
+                    if target.len() >= 64 {
+                        return Err(format!(
+                            "第 {} 行每个 token 的 ref 通配模式至多 64 条",
+                            index + 1
+                        ));
+                    }
+                    target.push(pattern.to_string());
+                }
+                actor_slot_open = false;
+            } else if actor_slot_open {
+                if actor.is_some() {
+                    return Err(format!("第 {} 行字段过多", index + 1));
+                }
+                if field.is_empty() || field.len() > 128 || field.chars().any(|ch| ch.is_control())
+                {
+                    return Err(format!(
+                        "第 {} 行 actor 必须 1–128 字节且不能含控制字符",
+                        index + 1
+                    ));
+                }
+                actor = Some(field.to_string());
+                actor_slot_open = false;
+            } else {
+                return Err(format!(
+                    "第 {} 行字段过多：只接受 `<token> [actor] [allow=...] [deny=...]`",
+                    index + 1
+                ));
+            }
         }
         if token.len() < 16 || token.len() > 256 {
             return Err(format!("第 {} 行 token 长度必须 16–256 字节", index + 1));
         }
         if token.chars().any(|ch| ch.is_control()) {
             return Err(format!("第 {} 行 token 不能含控制字符", index + 1));
-        }
-        if let Some(actor) = actor
-            && (actor.is_empty() || actor.len() > 128 || actor.chars().any(|ch| ch.is_control()))
-        {
-            return Err(format!(
-                "第 {} 行 actor 必须 1–128 字节且不能含控制字符",
-                index + 1
-            ));
         }
         if !seen.insert(token.to_string()) {
             return Err(format!("第 {} 行 token 重复", index + 1));
@@ -78,7 +122,9 @@ fn parse_token_bindings(raw: &str) -> Result<Vec<TokenBinding>, String> {
         }
         bindings.push(TokenBinding {
             token: token.to_string(),
-            actor: actor.map(str::to_string),
+            actor,
+            allow_refs,
+            deny_refs,
         });
     }
     if bindings.is_empty() {
@@ -445,11 +491,28 @@ mod tests {
         assert_eq!(parsed[0].actor.as_deref(), Some("alice"));
         assert!(parsed[1].actor.is_none());
 
+        let restricted = parse_token_bindings(
+            "0123456789abcdef alice allow=main,release-* deny=release-secret\n\
+             fedcba9876543210 allow=dev-*\n\
+             0011223344556677 deny=main\n",
+        )
+        .unwrap();
+        assert_eq!(restricted[0].actor.as_deref(), Some("alice"));
+        assert_eq!(restricted[0].allow_refs, vec!["main", "release-*"]);
+        assert_eq!(restricted[0].deny_refs, vec!["release-secret"]);
+        assert!(restricted[1].actor.is_none());
+        assert_eq!(restricted[1].allow_refs, vec!["dev-*"]);
+        assert_eq!(restricted[2].deny_refs, vec!["main"]);
+
         for bad in [
             "0123456789abcdef alice extra\n",
             "0123456789abcdef\n0123456789abcdef bob\n",
             "short\n",
             "# 只有注释\n",
+            "0123456789abcdef alice allow=\n",
+            "0123456789abcdef alice allow=a/b\n",
+            "0123456789abcdef alice write=main\n",
+            "0123456789abcdef allow=main extra\n",
         ] {
             assert!(parse_token_bindings(bad).is_err(), "应拒绝：{bad}");
         }

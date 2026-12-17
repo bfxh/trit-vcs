@@ -104,10 +104,14 @@ fn config_rejects_duplicate_token_bindings() {
         TokenBinding {
             token: token.clone(),
             actor: Some("alice".to_string()),
+            allow_refs: Vec::new(),
+            deny_refs: Vec::new(),
         },
         TokenBinding {
             token,
             actor: Some("bob".to_string()),
+            allow_refs: Vec::new(),
+            deny_refs: Vec::new(),
         },
     ];
     assert!(matches!(config.validated(), Err(NetError::BadToken(_))));
@@ -116,6 +120,8 @@ fn config_rejects_duplicate_token_bindings() {
     config.tokens = vec![TokenBinding {
         token: "fedcba9876543210".to_string(),
         actor: Some("bob".to_string()),
+        allow_refs: Vec::new(),
+        deny_refs: Vec::new(),
     }];
     assert!(config.validated().is_ok());
 }
@@ -134,14 +140,20 @@ fn per_token_bindings_pick_their_own_actor() {
         TokenBinding {
             token: "0123456789abcdef".to_string(),
             actor: Some("alice".to_string()),
+            allow_refs: Vec::new(),
+            deny_refs: Vec::new(),
         },
         TokenBinding {
             token: "fedcba9876543210".to_string(),
             actor: Some("bob".to_string()),
+            allow_refs: Vec::new(),
+            deny_refs: Vec::new(),
         },
         TokenBinding {
             token: "0011223344556677".to_string(),
             actor: None,
+            allow_refs: Vec::new(),
+            deny_refs: Vec::new(),
         },
     ];
     let server = Server::start(config).unwrap();

@@ -410,6 +410,7 @@ pub(crate) fn accept_publish_correlated(
                 name: name.to_string(),
                 current: current.short(),
                 incoming: tip.short(),
+                kind: crate::repo::classify_non_fast_forward(base, *tip),
             }
             .into());
         }
@@ -747,6 +748,7 @@ fn check_fast_forward(repo: &Repo, commit: Hash, name: &str) -> Result<(), Remot
         name: name.to_string(),
         current: head.short(),
         incoming: commit.short(),
+        kind: crate::repo::classify_non_fast_forward(base, commit),
     }
     .into())
 }

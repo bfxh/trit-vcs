@@ -25,12 +25,15 @@ use crate::signing::KeyFile;
 use crate::wire;
 pub use crate::wire::Limits;
 
+mod acl;
 mod auth;
 mod deny;
 mod pull;
 mod reject;
 mod request;
 mod view;
+
+pub use acl::{ref_allowed, valid_ref_pattern};
 
 use self::reject::{drain_body, reject_json};
 use self::request::{Request, read_request};
@@ -183,6 +186,10 @@ impl NetError {
 pub struct TokenBinding {
     pub token: String,
     pub actor: Option<String>,
+    /// 允许写入的 ref 通配模式；空表示不额外限制。
+    pub allow_refs: Vec<String>,
+    /// 禁止写入的 ref 通配模式；命中优先于 allow。
+    pub deny_refs: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -241,6 +248,18 @@ impl Config {
                 }
                 if let Some(actor) = &binding.actor {
                     validate_actor(actor)?;
+                }
+                for pattern in binding.allow_refs.iter().chain(binding.deny_refs.iter()) {
+                    if !valid_ref_pattern(pattern) {
+                        return Err(NetError::BadToken(format!(
+                            "ref 通配模式不合法：{pattern:?}（1–64 位 ASCII 字母数字或 . _ - * ?）"
+                        )));
+                    }
+                }
+                if binding.allow_refs.len() + binding.deny_refs.len() > 64 {
+                    return Err(NetError::BadToken(
+                        "每个 token 的 ref 通配模式至多 64 条".to_string(),
+                    ));
                 }
             }
         }
@@ -317,6 +336,8 @@ impl Server {
             vec![TokenBinding {
                 token: config.token.clone(),
                 actor: None,
+                allow_refs: Vec::new(),
+                deny_refs: Vec::new(),
             }]
         } else {
             config.tokens.clone()
@@ -416,8 +437,8 @@ fn handle_conn(stream: TcpStream, state: &Arc<State>) -> Result<(), NetError> {
         Some(request) => request,
         None => return Ok(()),
     };
-    let actor = match auth::authenticate(&request.headers, state) {
-        Some(actor) => actor,
+    let identity = match auth::authenticate(&request.headers, state) {
+        Some(identity) => identity,
         None => {
             let reason = if request.headers.contains_key("authorization") {
                 "bad_token"
@@ -445,7 +466,7 @@ fn handle_conn(stream: TcpStream, state: &Arc<State>) -> Result<(), NetError> {
             );
         }
     };
-    request.actor = Some(actor);
+    request.actor = Some(identity.actor.clone());
     auth::record_allowed(state, &request);
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/v1/health") => respond_json(
@@ -480,7 +501,7 @@ fn handle_conn(stream: TcpStream, state: &Arc<State>) -> Result<(), NetError> {
                 }
             }
         }
-        ("POST", "/v1/publish") => publish(&mut reader, &request, state),
+        ("POST", "/v1/publish") => publish(&mut reader, &request, state, &identity),
         ("GET", "/v1/pull") => pull::handle(reader.get_mut(), &request, state),
         ("GET", "/v1/view") => view::handle(reader.get_mut(), &request, state),
         _ => respond_json(
@@ -497,6 +518,7 @@ fn publish(
     reader: &mut BufReader<TcpStream>,
     request: &Request,
     state: &Arc<State>,
+    identity: &auth::AuthIdentity,
 ) -> Result<(), NetError> {
     let op_id = match request.require_op_id() {
         Ok(Some(op_id)) => op_id,
@@ -598,6 +620,30 @@ fn publish(
         );
     }
     let mut repo = state.repo.lock().expect("服务器仓库锁中毒");
+    if !ref_allowed(&identity.allow_refs, &identity.deny_refs, name) {
+        let msg = format!(
+            "token（{}）无权写 ref {name:?}（allow={:?}, deny={:?}）",
+            identity.actor, identity.allow_refs, identity.deny_refs
+        );
+        drop(repo);
+        deny::record_publish_rejected(
+            state,
+            request,
+            Some(name),
+            Some(tip_hex),
+            403,
+            "ref_forbidden",
+            &msg,
+        );
+        return reject_json(
+            reader,
+            request,
+            403,
+            "ref_forbidden",
+            &msg,
+            &request.correlation_headers(),
+        );
+    }
     // 只读 Content-Length 声明的那一段：`finish()` 的"尾部不许有多余字节"探针若直接读
     // 套接字，会在客户端还等响应时多等一个超时（实测 Windows 上就是 20 s 的 WSAETIMEDOUT）。
     let outcome = read_publish_body(&mut *reader, request.length, state.limits, repo.store());
