@@ -6,6 +6,10 @@
 ## [Unreleased]
 
 ### Changed
+- MSRV 从 1.89 抬到 1.101：主库 2026-12-27 把 workspace `rust-version` 升到 1.101（当前 stable），
+  本仓随之对齐。CI 的 MSRV job 与 `.github/required-checks.txt` 改成 `MSRV (1.101)`
+  （`dtolnay/rust-toolchain@1.101.0`），`change_policy.json` 的 Cargo.toml 冻结串同步成
+  `rust-version = "1.101"`；分支保护里的必需检查名一并换成 `MSRV (1.101)`。
 - 依赖 pin 再追一格：`trit-core` / `trit-orch` 从 `d26681d8`（2026-12-06）抬到 `a68b4e98`
   （2026-12-08，25 个提交，含 `#1174 claim 尾斜杠修复`、`#1172 三值算子成绩单`、
   `#1170` `--witness` 完备网格、`#1175 serde_json` 清 advisory）。**这次带语义修正**：
