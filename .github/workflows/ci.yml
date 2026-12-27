@@ -69,12 +69,12 @@ jobs:
       - run: cargo test --workspace --locked
 
   msrv:
-    name: MSRV (1.89)
+    name: MSRV (1.101)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.89.0
+      - uses: dtolnay/rust-toolchain@1.101.0
       - run: cargo test --workspace --locked
 
   gates:

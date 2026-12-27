@@ -2,7 +2,7 @@
 name = "trit-vcs"
 version = "0.12.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.101"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/bfxh/trit-vcs"
 description = "内容寻址的三进制协作版本库：BLAKE3 + 内容定义分块 + 哈希链事件日志 + 认领门（不属于稳定 API）"
@@ -16,7 +16,7 @@ path = "src/bin/trit-vcs/main.rs"
 # 三值裁决层与编排内核属于 `bfxh/trit`，**按边界只 pin 不复制**：
 # 复制进来就等于把「哪个是正本」问错了对象（STE/量化/编排同口径）。
 # rev 钉到主库 main 上的那笔提交，改 pin 要显式提交，不许跟着 main 漂。
-# 主库 2026-11-24 起 workspace `rust-version` 是 1.89，本仓随之抬 MSRV（不再声称 1.88）。
+# 主库 2026-12-27 起 workspace `rust-version` 是 1.101，本仓随之抬 MSRV。
 trit-core = { git = "https://github.com/bfxh/trit", rev = "a68b4e98696816ef780cbf30a259a7767693e1dc", package = "trit-core" }
 trit-orch = { git = "https://github.com/bfxh/trit", rev = "a68b4e98696816ef780cbf30a259a7767693e1dc", package = "trit-orch" }
 serde = { version = "1.0.229", features = ["derive"] }
